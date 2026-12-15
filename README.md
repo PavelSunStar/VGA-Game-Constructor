@@ -1,1 +1,30 @@
-# VGA-Game-Constructor
+# VGA Game Constructor
+
+Standalone browser IDE for creating original 2D VGA games on ESP32-S3. Migrated from NES_VGA_Studio 0.33.0. No emulator or NES ROM required.
+
+[Open online](https://pavelsunstar.github.io/VGA-Game-Constructor/) · [NES analysis and textbook](https://github.com/PavelSunStar/VGA-NES-Studio)
+
+- Indexed8 sprite/tile, palette, tilemap and collision editors; melody/MIDI and C++ header export.
+- Native Game Builder, Game Engine Pro, visual logic, FSM, objects, actions, entities, events, inventory, scene graph, NPC quests, cutscenes, GUI/HUD and bitmap fonts.
+- Runtime map loader, raw/RLE, editable Arduino ESP32-S3 C++ ZIP export for VGA_esp32s3.
+
+## Import
+Open a .nesvga.json saved by either studio. The constructor keeps authored assets, native logic and kernels and strips embedded ROM and ROM-analysis metadata. The old schema name remains for compatibility. No ROM processing runs here. Native FSM JSON editor uses the shared machine schema.
+
+## Formats and guides
+- [asset-format.md](docs/asset-format.md)
+- [cutscene-animation-v032.md](docs/cutscene-animation-v032.md)
+- [engine-v012.md](docs/engine-v012.md)
+- [game-actions-v026.md](docs/game-actions-v026.md)
+- [game-entities-v027.md](docs/game-entities-v027.md)
+- [game-events-v028.md](docs/game-events-v028.md)
+- [game-inventory-v029.md](docs/game-inventory-v029.md)
+- [gui-hud-v033.md](docs/gui-hud-v033.md)
+- [native-v011.md](docs/native-v011.md)
+- [npc-quest-system-v031.md](docs/npc-quest-system-v031.md)
+- [object-engine-v023.md](docs/object-engine-v023.md)
+- [runtime-loader-v022.md](docs/runtime-loader-v022.md)
+- [visual-v013.md](docs/visual-v013.md)
+- [world-scene-graph-v030.md](docs/world-scene-graph-v030.md)
+
+MIT. Original demos; hardware validation pending.

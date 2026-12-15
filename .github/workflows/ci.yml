@@ -1,0 +1,36 @@
+name: Compatibility tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tests/action-engine.test.cjs
+      - run: node tests/action-ui.test.mjs
+      - run: node tests/cutscene-compat.test.cjs
+      - run: node tests/cutscene-ui.test.mjs
+      - run: node tests/entity-system.test.cjs
+      - run: node tests/entity-ui.test.mjs
+      - run: node tests/event-ui.test.mjs
+      - run: node tests/game-events.test.cjs
+      - run: node tests/gui-system.test.cjs
+      - run: node tests/gui-ui.test.mjs
+      - run: node tests/inventory-ui.test.mjs
+      - run: node tests/inventory.test.cjs
+      - run: node tests/native-builder.test.cjs
+      - run: node tests/npc-quests.test.cjs
+      - run: node tests/npc-ui.test.mjs
+      - run: node tests/object-engine-ui.test.mjs
+      - run: node tests/object-engine.test.cjs
+      - run: node tests/platformer.test.cjs
+      - run: node tests/runtime-loader-ui.test.mjs
+      - run: node tests/runtime-loader.test.cjs
+      - run: node tests/visual-rules.test.cjs
+      - run: node tests/world-ui.test.mjs
+      - run: node tests/world.test.cjs
+      - run: node tests/split-ui.test.cjs
