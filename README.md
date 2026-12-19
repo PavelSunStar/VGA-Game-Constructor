@@ -28,3 +28,12 @@ Open a .nesvga.json saved by either studio. The constructor keeps authored asset
 - [world-scene-graph-v030.md](docs/world-scene-graph-v030.md)
 
 MIT. Original demos; hardware validation pending.
+
+## VGA Link 1.0
+
+Единая экосистема Paint / Game / NES: файл `.vgalink.json`, локальная передача и обмен ресурсами. [Руководство](docs/VGA-LINK.md).
+
+## Единая экосистема
+[Состав трёх студий и архивы оригиналов](docs/CONSOLIDATION.md).
+
+[Классические SFX, MIDI и Logic Studio](docs/legacy-tools.md).

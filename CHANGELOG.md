@@ -89,3 +89,13 @@ Extracted from NES_VGA_Studio commit d7221267d1ea975eb736f898e259f3b9cab82fd2. E
 - Host C++11 build against VGA API shims, full two-level JS/C++ state comparison, ZIP CRC and UI tests. No general automatic semantic ROM translation or hardware validation claimed.
 - Handbook chapter 12 expanded with native builder exercise.
 
+
+## VGA Link 1.0
+
+- Общий формат обмена, локальная передача между студиями и совместимая проекция ресурсов.
+- Сохранение исходников, безопасное обновление графики и импорт VGA .h.
+
+## Консолидация
+
+- Полный файловый снимок оригиналов в архивных ветках трёх студий.
+- Классические инструменты управления звуком, логикой и захватом NES распределены по профильным проектам.

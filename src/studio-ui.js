@@ -335,4 +335,15 @@ function grip(id,variable,axis,sign,min,max){
 grip('leftGrip','--left','x',1,160,420);grip('rightGrip','--right','x',-1,180,420);grip('bottomGrip','--bottom','y',-1,90,480);
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden){cutsceneUI?.hide();engineStop();stopAudio();}else if(active==='cutscenes')cutsceneUI?.show();});
 reset(E.demo());
+
+// Shared local exchange with Paint Studio and the other IDE.
+window.VGALinkUI?.mount({app:'game',host:document.querySelector('header .row'),
+ async exportCurrent(docs){
+   const project=JSON.parse(S.serialize(p));return window.VGALink.bundle('game',project,{...docs,game:project},[]);
+ },
+ async apply(data,original){
+  const loaded=S.load(JSON.stringify(data));reset(loaded);show('assets');
+ },
+ async merge(data,maps){const q=window.VGALink.mergeGraphics(p,data,maps);S.validate(q);reset({p:q,bytes:null});show('assets');}
+});
 })();
