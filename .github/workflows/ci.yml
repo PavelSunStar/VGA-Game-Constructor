@@ -37,3 +37,24 @@ jobs:
       - run: node tests/world-ui.test.mjs
       - run: node tests/world.test.cjs
       - run: node tests/split-ui.test.cjs
+  ecosystem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: VGA-Game-Constructor
+      - uses: actions/checkout@v4
+        with:
+          repository: PavelSunStar/VGA-Paint-Stidio
+          path: VGA-Paint-Stidio
+      - uses: actions/checkout@v4
+        with:
+          repository: PavelSunStar/VGA-NES-Studio
+          path: VGA-NES-Studio
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node VGA-Game-Constructor/tests/ecosystem-browser.test.cjs
