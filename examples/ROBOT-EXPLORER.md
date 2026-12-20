@@ -14,3 +14,7 @@
 ## E03 / E14: физика и компиляция
 
 [Лаборатория прыжка и скетч Arduino](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-jump-lab) — 33 сочетания параметров сравниваются с реальным игровым движком. [Сборка ESP32-S3 и аппаратный чек-лист](../docs/ROBOT-ESP32-BUILD.md). Физическое испытание пока не проведено.
+
+## E07 / E14: комната коллизий
+
+[Учебная комната](robot-collision-room.nesvga.json) — независимый редактируемый проект с оригинальными ресурсами, ступенькой, платформой, кристаллом и выходом. [Лаборатория книги](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-collision-lab) показывает покадровую физику; [Paint-пакет](https://github.com/PavelSunStar/VGA-Paint-Stidio/blob/main/examples/robot-collision-room.vgalink.json) позволяет редактировать графику. Для сборки: `node tools/export-robot.cjs room-build --collision-room`. Два основных мира остаются неизменными.

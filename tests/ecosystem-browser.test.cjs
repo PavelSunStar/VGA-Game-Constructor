@@ -72,6 +72,17 @@ const server=http.createServer((req,res)=>{
   await book.locator('#robotGravity').fill('1');
   for(let i=0;i<24;i++) await book.locator('#robotJumpStep').click();
   assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 24 · y: 0.*66 px · на земле/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-collision-lab');
+  await book.locator('#collisionDirection').selectOption('1');
+  for(let i=0;i<22;i++) await book.locator('#collisionStep').click();
+  assert.match(await book.locator('#collisionState').textContent(), /x: 68.*стена/);
+  await book.locator('#collisionJump').check();
+  await book.locator('#collisionStep').click();
+  assert.match(await book.locator('#collisionState').textContent(), /vy: -11.*в воздухе/);
+  await book.locator('#collisionHitbox').uncheck();
+  assert.equal(await book.locator('#collisionRobot').evaluate(e=>e.classList.contains('collision-outline')),false);
+  await book.locator('#collisionReset').click();
+  assert.match(await book.locator('#collisionState').textContent(), /Тик: 0 · x: 18/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -102,6 +113,15 @@ const server=http.createServer((req,res)=>{
   // File transfer from the real Game UI, followed by import into NES.
   const p=pages.game;await open(p);const [download]=await Promise.all([p.waitForEvent('download'),button(p,'Скачать .vgalink.json').click()]);const file=await download.path();assert(file);const json=JSON.parse(fs.readFileSync(file,'utf8'));assert.equal(json.schema,'VGA-Link');await button(p,'Закрыть').click();
   const n=pages.nes;await open(n);await dialog(n).locator('input[type=file]').setInputFiles(file);await button(n,'Прочитать файл').click();await expectText(n,/Файл прочитан/);await button(n,'Импортировать совместимую версию').click();await dialog(n).waitFor({state:'hidden'});
+  // Independent collision room: import from Paint then hand off to Game.
+  const room=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-collision-room.nesvga.json'),'utf8'));
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-collision-room.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const roomBundle=await send('paint','game');compareGraphics(room,roomBundle.native);
+  assert.deepEqual(roomBundle.documents.game,room);
+  await receive('game');
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

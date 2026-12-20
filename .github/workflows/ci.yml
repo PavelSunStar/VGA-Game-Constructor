@@ -61,6 +61,7 @@ jobs:
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node VGA-Game-Constructor/tests/robot-jump-parity.test.cjs
+      - run: node VGA-Game-Constructor/tests/robot-collision-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/ecosystem-browser.test.cjs
   esp32-compile:
     runs-on: ubuntu-latest
@@ -90,7 +91,13 @@ jobs:
           arduino-cli core install esp32:esp32@3.3.5 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
       - name: Compile the book Serial example
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_jump
+      - name: Compile the book collision example
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_collision
       - name: Generate the native game
         run: node VGA-Game-Constructor/tools/export-robot.cjs build
       - name: Compile the full native game
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" build/PlatformGame
+      - name: Generate and compile the collision room
+        run: |
+          node VGA-Game-Constructor/tools/export-robot.cjs room-build --collision-room
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" room-build/PlatformGame
