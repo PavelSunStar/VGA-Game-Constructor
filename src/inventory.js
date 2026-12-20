@@ -1,7 +1,7 @@
 /* MIT — bounded inventory, keyed doors and portable checkpoint save codec. */
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./world-graph.js'):root.NESWorldGraph,typeof module==='object'&&module.exports?require('./npc-quests.js'):root.NESNPC);if(typeof module==='object'&&module.exports)module.exports=api;else root.NESInventory=api;})(typeof globalThis==='object'?globalThis:this,function(W,N){
 'use strict';
-const kinds=['key','weapon','heal','token'],SIZE=842,ITEMS=32,DOORS=32,FLAGS=16,RETIRED=512;
+const kinds=['key','weapon','heal','token','battery'],SIZE=842,ITEMS=32,DOORS=32,FLAGS=16,RETIRED=512;
 const fresh=()=>({version:1,items:[],pickups:[],locks:[],checkpoints:[]}),used=p=>p.inventory!==undefined,config=p=>p.inventory||fresh();
 const int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b,need=(v,m)=>{if(!v)throw Error('Game Inventory: '+m);},zero=n=>Array(n).fill(0);
 const item=(p,id)=>Array.isArray(p.inventory?.items)?p.inventory.items.find(t=>t?.id===id):undefined;
@@ -12,7 +12,7 @@ function validate(p){
  const c=p.inventory;need(c&&c.version===1&&Array.isArray(c.items)&&c.items.length<=32&&Array.isArray(c.pickups)&&c.pickups.length<=128&&Array.isArray(c.locks)&&c.locks.length<=32&&Array.isArray(c.checkpoints)&&c.checkpoints.length<=64,'неверная схема или лимит');
  need(p.eventSystem&&p.entitySystem&&p.platformer,'нужны Game Engine Pro, Game Entity System и Game Event System');
  const ids=new Set(),names=new Set();
- for(const t of c.items){need(t&&int(t.id,0,31)&&!ids.has(t.id)&&typeof t.name==='string'&&t.name.trim().length>0&&t.name.length<=40&&!names.has(t.name)&&kinds.includes(t.kind)&&int(t.max,1,255)&&int(t.initial,0,t.max)&&int(t.sprite,0,p.sprites.length-1)&&p.sprites[t.sprite].w<=16&&p.sprites[t.sprite].h<=16&&int(t.effect,t.kind==='heal'?1:0,t.kind==='weapon'?16:t.kind==='heal'?9:0)&&(t.kind!=='weapon'||t.max===1),'неверный предмет / ID / параметры');ids.add(t.id);names.add(t.name);}
+ for(const t of c.items){need(t&&int(t.id,0,31)&&!ids.has(t.id)&&typeof t.name==='string'&&t.name.trim().length>0&&t.name.length<=40&&!names.has(t.name)&&kinds.includes(t.kind)&&int(t.max,1,255)&&int(t.initial,0,t.max)&&int(t.sprite,0,p.sprites.length-1)&&p.sprites[t.sprite].w<=16&&p.sprites[t.sprite].h<=16&&int(t.effect,['heal','battery'].includes(t.kind)?1:0,t.kind==='weapon'?16:t.kind==='heal'?9:t.kind==='battery'?6:0)&&(!['weapon','battery'].includes(t.kind)||t.max===1),'неверный предмет / ID / параметры');ids.add(t.id);names.add(t.name);}
  const key=(b)=>b.level*64+b.object,seen=new Set();
  for(const b of c.pickups){const t=item(p,b?.item),o=scene(p,b?.level)?.objects[b?.object];need(b&&int(b.level,0,p.levels.length-1)&&int(b.object,0,63)&&o?.type==='coin'&&t&&int(b.amount,1,t.max)&&!seen.has(key(b)),'неверная привязка предмета (нужен coin)');seen.add(key(b));}
  const ls=new Set();for(const b of c.locks){const d=door(p,b?.door),t=item(p,b?.item);need(b&&int(b.door,0,31)&&d&&!d.initialOpen&&!ls.has(b.door)&&t?.kind==='key'&&int(b.amount,1,t.max)&&typeof b.consume==='boolean','неверный замок: закрытая дверь и ключ');ls.add(b.door);}
@@ -37,14 +37,16 @@ function init(p,s){if(!used(p))return;const c=config(p);s.progress={qty:zero(ITE
 const has=(s,l,i)=>!!(s.progress.retired[l*8+(i>>3)]&(1<<(i&7)));
 function retire(p,s,i){if(used(p))s.progress.retired[s.level*8+(i>>3)]|=1<<(i&7);}
 function revive(p,s,i){if(used(p))s.progress.retired[s.level*8+(i>>3)]&=~(1<<(i&7));}
-function apply(p,q,s){if(!used(p))return;for(let i=0;i<q.objects.length;i++)if(has(s,s.level,i)&&s.objects[i].alive){s.objects[i].alive=false;if(q.objects[i].required&&['coin','trigger'].includes(q.objects[i].type))s.remaining--;}}
+function apply(p,q,s){if(!used(p))return;s.hp=maxHealth(p,s);for(let i=0;i<q.objects.length;i++)if(has(s,s.level,i)&&s.objects[i].alive){s.objects[i].alive=false;if(q.objects[i].required&&['coin','trigger'].includes(q.objects[i].type))s.remaining--;}}
 function initEvents(p,e){if(used(p))Object.assign(e,{itemsGranted:0,itemsSpent:0,unlocks:0,checkpointObject:-1});}
 function autoEquip(p,s){if(s.progress.equipped>=0&&s.progress.qty[s.progress.equipped])return;s.progress.equipped=config(p).items.filter(t=>t.kind==='weapon'&&s.progress.qty[t.id]).reduce((n,t)=>n<0?t.id:Math.min(n,t.id),-1);}
 function equip(p,s,id){if(!used(p)||!s.progress||item(p,id)?.kind!=='weapon'||!s.progress.qty[id])return false;s.progress.equipped=id;return true;}
 function cycleWeapon(p,s){if(!used(p)||!s.progress)return false;const ids=config(p).items.filter(t=>t.kind==='weapon'&&s.progress.qty[t.id]).map(t=>t.id).sort((a,b)=>a-b);if(!ids.length)return false;return equip(p,s,ids[(ids.indexOf(s.progress.equipped)+1)%ids.length]);}
-function useHeal(p,s,id){if(!used(p)||s.over||s.won||s.hp>=p.entitySystem.player.health)return false;const t=id===undefined?config(p).items.filter(t=>t.kind==='heal'&&s.progress.qty[t.id]).sort((a,b)=>a.id-b.id)[0]:item(p,id);if(t?.kind!=='heal'||!s.progress.qty[t.id])return false;s.progress.qty[t.id]--;s.hp=Math.min(p.entitySystem.player.health,s.hp+t.effect);return true;}
+// Capacity is derived from saved items, not stored a second time.
+function maxHealth(p,s){return Math.min(9,p.entitySystem.player.health+config(p).items.reduce((n,t)=>n+(t.kind==='battery'&&s.progress.qty[t.id]?t.effect:0),0));}
+function useHeal(p,s,id){if(!used(p)||s.over||s.won||s.hp>=maxHealth(p,s))return false;const t=id===undefined?config(p).items.filter(t=>t.kind==='heal'&&s.progress.qty[t.id]).sort((a,b)=>a.id-b.id)[0]:item(p,id);if(t?.kind!=='heal'||!s.progress.qty[t.id])return false;s.progress.qty[t.id]--;s.hp=Math.min(maxHealth(p,s),s.hp+t.effect);return true;}
 function damage(p,s){return p.entitySystem.player.damage+(item(p,s.progress.equipped)?.effect||0);}
-function change(p,s,id,amount,e){const t=item(p,id);if(!t||!int(amount,-255,255)||!amount)return false;const n=s.progress.qty[id]+amount;if(n<0||n>t.max)return false;s.progress.qty[id]=n;autoEquip(p,s);if(e){if(amount>0)e.itemsGranted+=amount;else e.itemsSpent-=amount;}return true;}
+function change(p,s,id,amount,e){const t=item(p,id);if(!t||!int(amount,-255,255)||!amount)return false;const n=s.progress.qty[id]+amount;if(n<0||n>t.max)return false;const before=maxHealth(p,s);s.progress.qty[id]=n;autoEquip(p,s);const after=maxHealth(p,s);if(s.hp>0)s.hp=Math.min(after,s.hp+Math.max(0,after-before));if(e){if(amount>0)e.itemsGranted+=amount;else e.itemsSpent-=amount;}return true;}
 function collect(p,s,i,e){if(!used(p))return true;const b=config(p).pickups.find(b=>b.level===s.level&&b.object===i);if(b&&!change(p,s,b.item,b.amount,e))return false;retire(p,s,i);if(config(p).checkpoints.some(c=>c.level===s.level&&c.object===i))e.checkpointObject=i;return true;}
 function doorAllowed(p,s,id,next){return !used(p)||!lock(p,id)||!!s.progress.unlocked[id]===!!next;}
 function tryUnlock(p,s,x,y,e){if(!used(p))return;for(const b of config(p).locks){const d=door(p,b.door);if(d.level!==s.level||s.progress.unlocked[b.door]||s.progress.qty[b.item]<b.amount||!(x<d.x*16+16&&x+12>d.x*16&&y<d.y*16+16&&y+14>d.y*16))continue;
@@ -115,9 +117,21 @@ static void inventoryAutoEquip(State& s){
 static void initInventory(State& s){s.progress={};s.progress.equipped=-1;for(unsigned i=0;i<itemCount;++i)s.progress.qty[itemDefs[i].id]=itemDefs[i].initial;for(unsigned i=0;i<doorCount;++i)s.progress.doors[i]=doorDefs[i].initialOpen;inventoryAutoEquip(s);}
 bool equipItem(State& s,unsigned id){const auto* t=inventoryItem(id);if(!t||t->kind!=1||!s.progress.qty[id])return false;s.progress.equipped=int8_t(id);return true;}
 bool cycleWeapon(State& s){for(unsigned n=1;n<=32;++n){const unsigned id=unsigned(int(s.progress.equipped)+int(n)+32)%32;if(equipItem(s,id))return true;}return false;}
-bool useHeal(State& s,int id){if(s.over||s.won||s.hp>=PLAYER_HP)return false;for(unsigned i=0;i<32;++i){if(id>=0&&unsigned(id)!=i)continue;const auto* t=inventoryItem(i);if(t&&t->kind==2&&s.progress.qty[i]){--s.progress.qty[i];s.hp=uint8_t(minInt(PLAYER_HP,s.hp+t->effect));return true;}}return false;}
+// Battery kind is appended to the existing inventory ABI.
+unsigned inventoryMaxHealth(const State& s){
+    unsigned capacity=PLAYER_HP;
+    for(unsigned i=0;i<itemCount;++i){
+        const auto& t=itemDefs[i];
+        if(t.kind==4&&s.progress.qty[t.id])capacity+=t.effect;
+    }
+    return minInt(9,capacity);
+}
+bool useHeal(State& s,int id){if(s.over||s.won||s.hp>=inventoryMaxHealth(s))return false;for(unsigned i=0;i<32;++i){if(id>=0&&unsigned(id)!=i)continue;const auto* t=inventoryItem(i);if(t&&t->kind==2&&s.progress.qty[i]){--s.progress.qty[i];s.hp=uint8_t(minInt(inventoryMaxHealth(s),s.hp+t->effect));return true;}}return false;}
 unsigned inventoryDamage(const State& s){const auto* t=s.progress.equipped<0?nullptr:inventoryItem(unsigned(s.progress.equipped));return PLAYER_DAMAGE+(t?t->effect:0);}
-static bool inventoryChange(State& s,unsigned id,int amount,Events& e){const auto* t=inventoryItem(id);if(!t||!amount)return false;const int n=int(s.progress.qty[id])+amount;if(n<0||n>t->max)return false;s.progress.qty[id]=uint8_t(n);inventoryAutoEquip(s);if(amount>0)e.itemsGranted+=uint16_t(amount);else e.itemsSpent+=uint16_t(-amount);return true;}
+static bool inventoryChange(State& s,unsigned id,int amount,Events& e){const auto* t=inventoryItem(id);if(!t||!amount)return false;const int n=int(s.progress.qty[id])+amount;if(n<0||n>t->max)return false;const unsigned before=inventoryMaxHealth(s);
+ s.progress.qty[id]=uint8_t(n);inventoryAutoEquip(s);
+ const unsigned after=inventoryMaxHealth(s);
+ if(s.hp)s.hp=uint8_t(minInt(after,s.hp+(after>before?after-before:0)));if(amount>0)e.itemsGranted+=uint16_t(amount);else e.itemsSpent+=uint16_t(-amount);return true;}
 static bool retired(const State& s,unsigned i){return s.progress.retired[s.level*8+i/8]&(1u<<(i&7));}
 static void retireObject(State& s,unsigned i){s.progress.retired[s.level*8+i/8]|=uint8_t(1u<<(i&7));}
 static void reviveObject(State& s,unsigned i){s.progress.retired[s.level*8+i/8]&=uint8_t(~(1u<<(i&7)));}
@@ -188,5 +202,5 @@ bool decodeProgress(State& s,const uint8_t* data,unsigned n){
 }
 `;
 
-return {structs,cpp,restoreCpp,saveCpp,kinds,SIZE,size,fresh,used,config,item,lock,validate,init,retire,revive,apply,initEvents,change,equip,cycleWeapon,useHeal,damage,collect,doorAllowed,tryUnlock,capture,restoreFields,restoreLocals,encode,decode,fingerprint,hash,slotKey,saveLocal,loadLocal,deleteObject,deleteDoor,header};
+return {structs,cpp,restoreCpp,saveCpp,kinds,SIZE,size,fresh,used,config,item,lock,validate,init,retire,revive,apply,initEvents,change,equip,cycleWeapon,useHeal,maxHealth,damage,collect,doorAllowed,tryUnlock,capture,restoreFields,restoreLocals,encode,decode,fingerprint,hash,slotKey,saveLocal,loadLocal,deleteObject,deleteDoor,header};
 });

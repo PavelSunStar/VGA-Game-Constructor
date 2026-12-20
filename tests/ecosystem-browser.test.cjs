@@ -136,6 +136,11 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#robotBossStatus').textContent(),/Fire.*выстрелы 1/);
   for(let i=0;i<6;i++)await book.locator('#robotBossHit').click();
   assert.match(await book.locator('#robotBossStatus').textContent(),/HP 0\/6.*дверь открыта/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-upgrade-lab');
+  for(const key of ['2','3','e','b','b','d','k','h'])await book.locator('[data-upgrade-command="'+key+'"]').click();
+  assert.match(await book.locator('#robotUpgradeStatus').textContent(),/HP 4\/4 · DMG 3/);
+  await book.locator('#robotUpgradeReset').click();
+  assert.match(await book.locator('#robotUpgradeStatus').textContent(),/HP 3\/3 · DMG 1/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -285,6 +290,21 @@ const server=http.createServer((req,res)=>{
   await receive('game',true);
   const preservedExpedition=await send('game','nes');
   for(const field of ['platformer','entitySystem','eventSystem','inventory','tracks'])assert.deepEqual(preservedExpedition.native[field],expeditionEdited.native[field]);
+  await receive('nes');
+  const campaign=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-campaign.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotCampaignDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineStatus').textContent.includes('4 уровней · 15 объектов'));
+  const campaignBundle=await send('game','nes');assert.deepEqual(campaignBundle.native.inventory,campaign.inventory);
+  await receive('nes');
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-campaign.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const campaignPaint=await send('paint','game');compareGraphics(campaign,campaignPaint.native);
+  assert.deepEqual(campaignPaint.documents.game,campaign);
+  await receive('game',true);
+  const campaignMerged=await send('game','nes');
+  for(const field of ['platformer','entitySystem','eventSystem','inventory','tracks'])assert.deepEqual(campaignMerged.native[field],campaign[field]);
   await receive('nes');
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}

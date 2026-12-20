@@ -69,7 +69,7 @@ function renderGUI(){if(guiUI){guiUI.show();return;}if(!guiLoading)guiLoading=im
 function renderCutscenes(){if(cutsceneUI){cutsceneUI.show();return;}if(!cutsceneLoading)cutsceneLoading=import('./cutscene-ui.mjs?v=0.33.0').then(m=>{cutsceneUI=m.mountCutscenes({S,E,X,Demo:window.NESCutsceneDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:l=>{engineLevel=l;engineObject=0;show("engine");engineState=E.start(p,l);engineDraw();}});if(active==='cutscenes'&&studioVisible)cutsceneUI.show();}).catch(e=>{cutsceneLoading=null;status(e.message,true);});}
 function renderNPC(){if(npcUI){npcUI.show();return;}if(!npcLoading)npcLoading=import("./npc-ui.mjs?v=0.33.0").then(m=>{npcUI=m.mountNPC({S,E,X,Demo:window.NESNPCDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:l=>{engineLevel=l;engineObject=0;show("engine");}});if(active==="npc")npcUI.show();}).catch(e=>{npcLoading=null;txt("nqStatus",e.message);});}
 function renderWorld(){if(worldUI){worldUI.show();return;}if(!worldLoading)worldLoading=import("./world-ui.mjs?v=0.33.0").then(m=>{worldUI=m.mountWorld({S,E,X,Demo:window.NESWorldDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:l=>{engineLevel=l;engineObject=0;show("engine");},openInventory:()=>show("inventory")});if(active==="world")worldUI.show();}).catch(e=>{worldLoading=null;txt("wgStatus",e.message);});}
-function renderInventory(){if(inventoryUI){inventoryUI.show();return;}if(!inventoryLoading)inventoryLoading=import("./inventory-ui.mjs?v=0.33.0").then(m=>{inventoryUI=m.mountInventory({S,E,X,Demo:window.NESInventoryDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:l=>{engineLevel=l;engineObject=0;show("engine");},openEvents:()=>show("events")});if(active==="inventory")inventoryUI.show();}).catch(e=>{inventoryLoading=null;txt("ivStatus",e.message);});}
+function renderInventory(){if(inventoryUI){inventoryUI.show();return;}if(!inventoryLoading)inventoryLoading=import("./inventory-ui.mjs?v=0.34.0").then(m=>{inventoryUI=m.mountInventory({S,E,X,Demo:window.NESInventoryDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:l=>{engineLevel=l;engineObject=0;show("engine");},openEvents:()=>show("events")});if(active==="inventory")inventoryUI.show();}).catch(e=>{inventoryLoading=null;txt("ivStatus",e.message);});}
 function renderEvents(){if(eventsUI){eventsUI.show();return;}if(!eventsLoading)eventsLoading=import("./event-ui.mjs?v=0.33.0").then(m=>{eventsUI=m.mountEvents({S,E,X,Demo:window.NESEventDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:(l,i)=>{engineLevel=l;engineObject=i;show("engine");}});if(active==="events")eventsUI.show();}).catch(e=>{eventsLoading=null;txt("evStatus",e.message);});}
 function renderEntities(){if(entities){entities.show();return;}if(!entitiesLoading)entitiesLoading=import('./entity-ui.mjs?v=0.33.0').then(m=>{entities=m.mountEntities({S,E,X,Demo:window.NESEntityDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:(l,i)=>{engineLevel=l;engineObject=i;show('engine');}});if(active==='entities')entities.show();}).catch(e=>{entitiesLoading=null;txt('entStatus',e.message);});}
 function renderActions(){if(actions){actions.show();return;}if(!actionsLoading)actionsLoading=import('./action-ui.mjs?v=0.33.0').then(m=>{actions=m.mountActions({S,E,J:E.actionEngine,X,Demo:window.NESActionDemo,getProject:()=>p,loadDemo:reset,download,onChange:renderShell,openGame:(l,i)=>{engineLevel=l;engineObject=i;show('engine');},openFSM:()=>show('fsm')});if(active==='actions')actions.show();}).catch(e=>{actionsLoading=null;txt('actStatus',e.message);});}
@@ -199,7 +199,7 @@ function engineDraw(){
  const s=engineState;const G=E.gui;
  if($('engineGuiBar'))$('engineGuiBar').hidden=!G?.used(p);
  if(G?.used(p)){if(!engineGUI)engineGUI=G.start(p);G.sync(engineGUI,s);txt('engineGuiStatus',engineGUI.screen.toUpperCase());if(engineGUI.screen!=='game'){$('engineNPCBar').hidden=true;$('engineDialogue').hidden=true;$('engineInventoryBar').hidden=true;$('engineCutscene').hidden=true;G.drawMenu(ctx,p,engineGUI,s);txt('engineHud',engineGUI.screen+' · W/S · Enter · P');return;} $('engineInventoryBar').hidden=!E.inventory.used(p);}
- const cine=s?E.cutscenes.frame(p,s):null;$('engineCutscene').hidden=!cine;txt('engineCutscene',cine?'CUTSCENE · '+cine.time+' ticks · '+cine.caption:'');engineQuestDraw(s);txt('engineInventoryHud',s?.progress?p.inventory.items.filter(t=>s.progress.qty[t.id]).map(t=>t.name+' ×'+s.progress.qty[t.id]+(t.id===s.progress.equipped?' [E]':'')).join(' · ')+' | DMG '+E.inventory.damage(p,s)+' | CP '+(s.saved.level+1)+':'+s.saved.x+','+s.saved.y:'');if(!s){txt('engineHud','Начните игру или выполните один тик.');txt('engineEvents','');txt('engineRuleState','');return;}
+ const cine=s?E.cutscenes.frame(p,s):null;$('engineCutscene').hidden=!cine;txt('engineCutscene',cine?'CUTSCENE · '+cine.time+' ticks · '+cine.caption:'');engineQuestDraw(s);txt('engineInventoryHud',s?.progress?p.inventory.items.filter(t=>s.progress.qty[t.id]).map(t=>t.name+' ×'+s.progress.qty[t.id]+(t.id===s.progress.equipped?' [E]':'')).join(' · ')+' | HP '+s.hp+'/'+E.inventory.maxHealth(p,s)+' | DMG '+E.inventory.damage(p,s)+' | CP '+(s.saved.level+1)+':'+s.saved.x+','+s.saved.y:'');if(!s){txt('engineHud','Начните игру или выполните один тик.');txt('engineEvents','');txt('engineRuleState','');return;}
  const l=p.levels[s.level],q=E.level(p,s.level),c=E.config(p),cam=cine?.camera||E.camera(p,s);
  for(let y=Math.floor(cam.y/16);y<Math.min(l.h,Math.ceil((cam.y+E.H)/16));y++)for(let x=Math.floor(cam.x/16);x<Math.min(l.w,Math.ceil((cam.x+E.W)/16));x++)ctx.drawImage(engineTiles[E.tileAt(p,s,x,y)],x*16-cam.x,y*16-cam.y);
  for(const [i,d] of (q.platforms||[]).entries()){
@@ -324,6 +324,17 @@ if($('robotExpeditionDemo'))click('robotExpeditionDemo',async()=>{
  const button=$('robotExpeditionDemo');button.disabled=true;
  try{
   const response=await fetch('examples/robot-expedition.nesvga.json');
+  if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);
+  const data=S.load(await response.text());
+  if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');
+  reset(data);show('engine');
+ }finally{button.disabled=false;}
+});
+if($('robotCampaignDemo'))click('robotCampaignDemo',async()=>{
+ if(!confirm('Открыть кампанию из четырёх миров Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotCampaignDemo');button.disabled=true;
+ try{
+  const response=await fetch('examples/robot-campaign.nesvga.json');
   if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);
   const data=S.load(await response.text());
   if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');

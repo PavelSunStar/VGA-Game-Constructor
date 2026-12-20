@@ -39,6 +39,7 @@ jobs:
       - run: node tests/robot-events.test.cjs
       - run: node tests/robot-platforms.test.cjs
       - run: node tests/robot-expedition.test.cjs
+      - run: node tests/robot-campaign.test.cjs
       - run: node tests/cpp-format.test.cjs
       - run: node tests/runtime-loader-ui.test.mjs
       - run: node tests/runtime-loader.test.cjs
@@ -144,7 +145,13 @@ jobs:
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" platform-build/PlatformGame
       - name: Compile the book boss example
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_boss
+      - name: Compile the upgrade lesson
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_upgrade
       - name: Generate and compile the expedition
         run: |
           node VGA-Game-Constructor/tools/export-robot.cjs expedition-build --expedition
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" expedition-build/PlatformGame
+      - name: Generate and compile the four-world campaign
+        run: |
+          node VGA-Game-Constructor/tools/export-robot.cjs campaign-build --campaign
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" campaign-build/PlatformGame

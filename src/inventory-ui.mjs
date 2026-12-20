@@ -37,7 +37,7 @@ export function mountInventory({S,E,X,Demo,getProject,loadDemo,download,onChange
   txt('Hud','Тик '+s.tick+' · '+l.name+' · HP '+s.hp+'/'+G.config(p).player.health+' · Жизни '+s.lives+' · Очки '+s.score+' · Урон '+I.damage(p,s)+' · X '+s.x+' Y '+s.y+(s.over?' · GAME OVER':s.won?' · WIN':''));
   txt('Saved','Checkpoint: '+p.levels[s.saved.level].name+' ('+s.saved.x+', '+s.saved.y+') · очки '+s.saved.score+' · '+I.size(p)+' B. Сохраняется состояние на checkpoint, не текущий кадр.');
   txt('Flags',s.progress.flags.map((v,i)=>'F'+i+'='+v).join(' · '));txt('Last','Получено '+(last.itemsGranted||0)+' · потрачено '+(last.itemsSpent||0)+' · замки '+(last.unlocks||0)+(last.checkpointObject>=0?' · CHECKPOINT':''));
-  table('Bag',cfg().items.map(t=>[icon(t.sprite),t.name,t.kind,s.progress.qty[t.id]+' / '+t.max,t.id===s.progress.equipped?'EQUIPPED':t.kind==='weapon'&&t.effect?'+'+t.effect:t.kind==='heal'?'+'+t.effect+' HP':'—']));
+  table('Bag',cfg().items.map(t=>[icon(t.sprite),t.name,t.kind,s.progress.qty[t.id]+' / '+t.max,t.id===s.progress.equipped?'EQUIPPED':t.kind==='weapon'&&t.effect?'+'+t.effect:t.kind==='heal'?'+'+t.effect+' HP':t.kind==='battery'?'+'+t.effect+' MAX HP':'—']));
   table('Locks',cfg().locks.map(b=>['#'+b.door,byId(b.item)?.name,b.amount,b.consume?'расходуется':'остаётся',s.progress.unlocked[b.door]?'UNLOCKED':'LOCKED']));
   opts('UseItem',cfg().items.filter(t=>['weapon','heal'].includes(t.kind)&&s.progress.qty[t.id]).map(t=>[t.id,t.name]),Number(val('UseItem')));
   $('Use').disabled=!val('UseItem'); // id 0 is a nonempty string when selected.
@@ -52,8 +52,8 @@ export function mountInventory({S,E,X,Demo,getProject,loadDemo,download,onChange
  $('Demo').onclick=guard(()=>{if(confirm('Открыть Original Inventory Relay? Текущий проект будет заменён.')){loadDemo(Demo.demo());show();note('RIGHT + +30 тиков: ключ, оружие и ремонт. Затем вправо + FIRE, чтобы открыть дверь и пройти к checkpoint.');}});
  $('Level').onchange=guard(()=>{level=read('Level');pi=li=ci=-1;render();reset();});
  $('Item').onchange=guard(()=>{selected=read('Item');itemFields();});$('Pickup').onchange=guard(()=>{pi=read('Pickup');pickupFields();});$('Lock').onchange=guard(()=>{li=read('Lock');lockFields();});$('Checkpoint').onchange=guard(()=>{ci=read('Checkpoint');checkpointFields();});
- $('Kind').onchange=guard(()=>{const kind=val('Kind');if(kind==='weapon')$('Max').value='1';$('Effect').value=kind==='heal'?'2':kind==='weapon'?'1':'0';});
- $('SaveItem').onclick=guard(()=>{const kind=val('Kind'),id=selected<0?Array.from({length:32},(_,i)=>i).find(i=>!byId(i)):selected;if(id===undefined)throw Error('Лимит 32 предмета');const t={id,name:val('Name').trim(),kind,max:kind==='weapon'?1:read('Max'),initial:read('Initial'),sprite:read('Sprite'),effect:['weapon','heal'].includes(kind)?read('Effect'):0};save('items',cfg().items.findIndex(t=>t.id===id),t);selected=id;render();});
+ $('Kind').onchange=guard(()=>{const kind=val('Kind');if(['weapon','battery'].includes(kind))$('Max').value='1';$('Effect').value=kind==='heal'?'2':['weapon','battery'].includes(kind)?'1':'0';});
+ $('SaveItem').onclick=guard(()=>{const kind=val('Kind'),id=selected<0?Array.from({length:32},(_,i)=>i).find(i=>!byId(i)):selected;if(id===undefined)throw Error('Лимит 32 предмета');const t={id,name:val('Name').trim(),kind,max:['weapon','battery'].includes(kind)?1:read('Max'),initial:read('Initial'),sprite:read('Sprite'),effect:['weapon','heal','battery'].includes(kind)?read('Effect'):0};save('items',cfg().items.findIndex(t=>t.id===id),t);selected=id;render();});
  $('DeleteItem').onclick=guard(()=>{const id=selected;if(id<0)return;if(E.npc.referencesItem(p,id)||p.worldGraph?.portals.some(r=>r.condition==='itemGe'&&r.slot===id)||cfg().pickups.some(b=>b.item===id)||cfg().locks.some(b=>b.item===id)||(p.eventSystem?.rules||[]).some(r=>r.condition==='itemGe'&&r.slot===id||['giveItem','takeItem'].includes(r.action)&&r.target===id))throw Error('Сначала удалите привязки, замки и правила предмета');if(confirm('Удалить предмет?')){remove('items',cfg().items.findIndex(t=>t.id===id));selected=-1;render();}});
  $('SavePickup').onclick=guard(()=>save('pickups',pi,{level,object:read('Coin'),item:read('PickupItem'),amount:read('Amount')}));
  $('DeletePickup').onclick=guard(()=>{if(pi>=0){remove('pickups',pi);pi=-1;render();}});
@@ -72,3 +72,4 @@ export function mountInventory({S,E,X,Demo,getProject,loadDemo,download,onChange
  $('Game').onclick=guard(()=>openGame(level));$('Events').onclick=guard(openEvents);$('Header').onclick=guard(()=>download('inventory.h',I.header(p)));$('Zip').onclick=guard(()=>download('PlatformGame.zip',X.zip(p),'application/zip'));
  return {show};
 }
+

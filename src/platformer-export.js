@@ -393,7 +393,7 @@ function inventorySource(s,p,runtime){
  s=s.replace('if(!next&&old){bool blocked','if(!inventoryDoorAllowed(s,r.target,next)){++e.doorBlocked;continue;}if(!next&&old){bool blocked');
  s=s.replace('s.eventDoors[r.target]=next;if(next!=old)','s.eventDoors[r.target]=next;s.progress.doors[r.target]=next;if(next!=old)');
  s=s.replace('else if(r.action==5)s.gate=bool(r.value);else e.sound=int8_t(r.value);','else if(r.action==5)s.gate=bool(r.value);else if(r.action==7)s.progress.flags[r.target]=r.value;else if(r.action==8||r.action==9){if(!inventoryChange(s,r.target,r.action==8?r.value:-r.value,e))continue;}else e.sound=int8_t(r.value);');
- s=s.replace('resetEntities(s,q);','resetEntities(s,q);restoreRetired(s,q);');
+ s=s.replace('resetEntities(s,q);','resetEntities(s,q);s.hp=uint8_t(inventoryMaxHealth(s));restoreRetired(s,q);');
  s=s.replace('void reset(State& s){',I.restoreCpp.replace('INVENTORY_LEVEL',runtime?'runtimeLevel()':'levels[s.level]').replace('INVENTORY_SCENE',runtime?'runtimeScene()':'scenes[s.level]')+'\nvoid reset(State& s){');
  s=s.replace('s={};s.lives=START_LIVES;resetLevel(s,0);','s={};s.lives=START_LIVES;initInventory(s);resetLevel(s,0);captureCheckpoint(s,inventorySceneDefs[0].x,inventorySceneDefs[0].y);');
  s=s.replace('else{s.score=s.checkpoint;resetLevel(s,s.level);','else{restoreCheckpoint(s,s.saved,true);');
@@ -574,9 +574,14 @@ static void drawGui(){
 }
 static void drawHUD(){
     for(unsigned i=0;i<5;++i){const auto& h=hudWidgets[i];if(!h.enabled)continue;char val[32],row[100];
-        switch(i){case 0:snprintf(val,sizeof(val),"%u",unsigned(${E.entitySystem.used(p)?'state.hp':'state.lives'}));break;case 1:snprintf(val,sizeof(val),"%lu",(unsigned long)state.score);break;case 2:snprintf(val,sizeof(val),"%u",unsigned(state.lives));break;case 3:snprintf(val,sizeof(val),"%u/%u",unsigned(state.level+1),unsigned(LEVEL_COUNT));break;default:snprintf(val,sizeof(val),"%u",guiQuantity());break;}
+        switch(i){case 0:${p.inventory?.items.some(t=>t.kind==='battery')?'snprintf(val,sizeof(val),"%u/%u",unsigned(state.hp),inventoryMaxHealth(state));':'snprintf(val,sizeof(val),"%u",unsigned('+(E.entitySystem.used(p)?'state.hp':'state.lives')+'));'}break;case 1:snprintf(val,sizeof(val),"%lu",(unsigned long)state.score);break;case 2:snprintf(val,sizeof(val),"%u",unsigned(state.lives));break;case 3:snprintf(val,sizeof(val),"%u/%u",unsigned(state.level+1),unsigned(LEVEL_COUNT));break;default:snprintf(val,sizeof(val),"%u",guiQuantity());break;}
         snprintf(row,sizeof(row),"%s %s",h.label,val);int width=0;const char* q=row;while(*q){guiCode(q);width+=6;}int end=h.x+width-1;if(end>319)end=319;if(end>=h.x)vga.fillRect(h.x,h.y,end,h.y+6,h.bg);guiText(row,h.x,h.y,1,h.fg);
     }
+    ${p.inventory?.items.some(t=>t.kind==='battery')?`char combat[100];
+    const char* weapon="BASE PULSE";
+    for(unsigned j=0;j<itemCount;++j)if(int(itemDefs[j].id)==state.progress.equipped)weapon=guiItemNames[j];
+    snprintf(combat,sizeof(combat),"DMG %u | %s",inventoryDamage(state),weapon);
+    vga.fillRect(4,32,319,38,0);guiText(combat,4,32,1,3);`:''}
 }
 static bool guiHandle(int key){
     int cmd=-1;switch(key){case 'p':case 'P':case 27:cmd=3;break;case 'i':case 'I':cmd=4;break;
@@ -776,7 +781,7 @@ function files(p){
  }
  if(E.inventory.used(p)){
   const I=E.inventory;f['inventory.h']=I.header(p);
-  f['game_engine.h']=f['game_engine.h'].replace('struct State {',I.structs+'\nstruct State { InventoryProgress progress; SavedProgress saved;').replace('struct Events {','struct Events { uint16_t itemsGranted,itemsSpent;uint8_t unlocks;int8_t checkpointObject;').replace('void reset(State& s);','void reset(State& s);\nbool equipItem(State& s,unsigned id);bool cycleWeapon(State& s);bool useHeal(State& s,int id=-1);unsigned inventoryDamage(const State& s);bool encodeProgress(const State& s,uint8_t* data,unsigned n);bool decodeProgress(State& s,const uint8_t* data,unsigned n);');
+  f['game_engine.h']=f['game_engine.h'].replace('struct State {',I.structs+'\nstruct State { InventoryProgress progress; SavedProgress saved;').replace('struct Events {','struct Events { uint16_t itemsGranted,itemsSpent;uint8_t unlocks;int8_t checkpointObject;').replace('void reset(State& s);','void reset(State& s);\nbool equipItem(State& s,unsigned id);bool cycleWeapon(State& s);bool useHeal(State& s,int id=-1);unsigned inventoryDamage(const State& s);unsigned inventoryMaxHealth(const State& s);bool encodeProgress(const State& s,uint8_t* data,unsigned n);bool decodeProgress(State& s,const uint8_t* data,unsigned n);');
   f['game_engine.cpp']=inventorySource(f['game_engine.cpp'],p,!!runtime);f['PlatformGame.ino']=inventorySketch(f['PlatformGame.ino'],p);
   f['README.md']+='\nGame Inventory System 0.29: inventory.h defines item, pickup, key lock, checkpoint and project signature tables. E cycles owned weapons, H uses a heal item; S writes and L reads the latest checkpoint in ESP32 Preferences/NVS (host builds report unavailable). The portable checkpoint save has a project signature and checksum, no ROM. Checkpoints capture inventory, flags, door state, collected objects and typed defeats; enemies not defeated and transient movement/projectiles reset. Native HP recovers on restore. Device NVS and timing require board tests.\n';
  }
