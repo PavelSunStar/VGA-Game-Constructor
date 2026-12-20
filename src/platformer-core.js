@@ -34,7 +34,7 @@ function routeCoordinate(origin,target,current,direction,speed){
  const next=current+Math.sign(end-current)*Math.min(speed,Math.abs(end-current));
  return next;
 }
-function advancePlatforms(q,s,l){
+function advancePlatforms(q,s,l,collide){
  for(const [i,d] of (q.platforms||[]).entries()){
   const a=s.platforms[i];
   const active=!d.offTicks||(s.sceneTick-1)%(d.onTicks+d.offTicks)<d.onTicks;
@@ -45,7 +45,7 @@ function advancePlatforms(q,s,l){
   const y=routeCoordinate(d.y,d.toY,a.y,a.dir,d.speed);
   const dx=x-a.x,dy=y-a.y;
   // Do not crush the rider against a static ceiling or wall.
-  if(rider&&solid(l,s.x+dx,s.y+dy))continue;
+  if(rider&&collide(l,s.x+dx,s.y+dy))continue;
   if(rider){s.x+=dx;s.y+=dy;s.vy=0;}
   a.x=x;a.y=y;
   if(x===(a.dir>0?d.toX:d.x)&&y===(a.dir>0?d.toY:d.y))a.dir=-a.dir;
@@ -55,8 +55,8 @@ function diagnose(p){
  S.validate(p);const c=config(p),issues=[],warnings=[];
  if(Gui?.used(p)&&c.code)issues.push("GUI требует стандартный C++ шаблон");
  const hasPlatforms=p.levels.some((_,i)=>level(p,i).platforms?.length);
- if(hasPlatforms&&(c.code||p.runtimeLoader?.enabled||O.used(p)||J.used(p)||G.used(p)||Q.used(p)||I.used(p)||World.used(p)||N.used(p)||Cut.used(p)))
-  issues.push('Движущиеся платформы пока требуют стандартную физику без Runtime Loader, Entity, Event, Inventory, World, NPC и Cutscene');
+ if(hasPlatforms&&(c.code||p.runtimeLoader?.enabled||World.used(p)||N.used(p)||Cut.used(p)))
+  issues.push('Движущиеся платформы пока требуют стандартную физику без Runtime Loader, World, NPC и Cutscene');
  const sprite=(i,n,label)=>{if(i+n>p.sprites.length){issues.push(label+': кадры вне коллекции');return;}for(let j=i;j<i+n;j++)if(p.sprites[j].w>16||p.sprites[j].h>16)issues.push(label+': кадр #'+j+' больше 16×16');};
  sprite(c.sprite,c.frames,'Игрок');
  if(c.playerAnimation){for(const pose of ['idle','walk','jump','fall','hurt'])sprite(c.playerAnimation[pose].sprite,c.playerAnimation[pose].frames,'Игрок: '+pose);if(c.code)issues.push('Анимация состояний требует стандартный C++ шаблон');}
@@ -73,6 +73,7 @@ function diagnose(p){
    const x=Math.min(a.x,a.toX),y=Math.min(a.y,a.toY);
    const w=Math.abs(a.toX-a.x)+a.width,h=Math.abs(a.toY-a.y)+16;
    if(solid(l,x,y,w,h))issues.push(tag+'платформа '+(k+1)+': маршрут пересекает стену');
+   if(Q.config(p).doors.some(d=>d.level===i&&x<d.x*16+16&&x+w>d.x*16&&y<d.y*16+16&&y+h>d.y*16))issues.push(tag+'маршрут платформы пересекает клетку двери');
    if(paths.some(b=>x<b.x+b.w&&x+w>b.x&&y<b.y+b.h&&y+h>b.y))issues.push(tag+'маршруты платформ пересекаются');
    paths.push({x,y,w,h});
   }
@@ -90,7 +91,7 @@ function resetLevel(p,s,i){
  s.remaining=q.objects.filter(o=>o.required&&(o.type==='coin'||o.type==='trigger')).length;O.refresh(q,s,camera(p,s),W,H);J.reset(p,q,s);G.reset(p,q,s);I.apply(p,q,s);
 }
 function start(p,i=World.used(p)?World.config(p).start:0){if(!int(i,0,p.levels.length-1))throw Error('Invalid scene index');const s={level:0,x:0,y:0,vy:0,grounded:false,moving:false,tick:0,score:0,checkpoint:0,lives:config(p).lives,remaining:0,won:false,over:false,objects:[]};if(config(p).playerAnimation)s.hurtUntil=0;I.init(p,s);resetLevel(p,s,i);if(I.used(p)){const q=level(p,i);I.capture(p,s,q.sx,q.sy);}return s;}
-function restoreProgress(p,s,snap,keepLives=false){I.restoreFields(s,snap,keepLives);resetLevel(p,s,snap.level);I.restoreLocals(s,snap);if(Cut.used(p)&&snap.sceneTick)s.cutTime=-1;const l=p.levels[s.level],q=level(p,s.level);s.grounded=collider(p,s)(l,s.x,s.y+1);O.refresh(q,s,camera(p,s),W,H);return s;}
+function restoreProgress(p,s,snap,keepLives=false){I.restoreFields(s,snap,keepLives);resetLevel(p,s,snap.level);I.restoreLocals(s,snap);if(Cut.used(p)&&snap.sceneTick)s.cutTime=-1;const l=p.levels[s.level],q=level(p,s.level);s.grounded=collider(p,s)(l,s.x,s.y+1)||platformSupport(q,s);O.refresh(q,s,camera(p,s),W,H);return s;}
 function loadProgress(p,s,bytes){return restoreProgress(p,s,I.decode(p,bytes));}
 function overlap(x,y,a,b){return x<a+PW&&x+PW>a&&y<b+PH&&y+PH>b;}
 function step(p,s,input={}){
@@ -106,7 +107,7 @@ function step(p,s,input={}){
  s.tick++;if(s.invulnerability)s.invulnerability--;
  if(!s.sceneTick){V.run(p,q,s,e,'enter');Q.run(p,q,s,e,'enter');}s.sceneTick++;
  V.run(p,q,s,e,'tick');Q.run(p,q,s,e,'timer');
- advancePlatforms(q,s,l);
+ advancePlatforms(q,s,l,collide);
  const dx=(Number(!!input.right)-Number(!!input.left))*c.speed;s.moving=false;if(dx)s.facing=Math.sign(dx);
  if(input.fire)V.run(p,q,s,e,'fire');
  for(let i=0;i<Math.abs(dx);i++){let x=s.x+Math.sign(dx);I.tryUnlock(p,s,x,s.y,e);if(collide(l,x,s.y))break;s.x=x;s.moving=true;}

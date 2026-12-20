@@ -127,6 +127,15 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 2 · Высота 2/);
   await book.locator('#robotPlatformReset').click();
   assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 0/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-boss-lab');
+  await book.locator('#robotBossNear').check();
+  await book.locator('#robotBossStep').click();
+  assert.match(await book.locator('#robotBossStatus').textContent(),/Charge.*HP 6\/6/);
+  await book.locator('#robotBossAdvance').click();
+  await book.locator('#robotBossStep').click();
+  assert.match(await book.locator('#robotBossStatus').textContent(),/Fire.*выстрелы 1/);
+  for(let i=0;i<6;i++)await book.locator('#robotBossHit').click();
+  assert.match(await book.locator('#robotBossStatus').textContent(),/HP 0\/6.*дверь открыта/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -255,6 +264,27 @@ const server=http.createServer((req,res)=>{
   await receive('game',true);
   const preservedPlatforms=await send('game','nes');
   assert.deepEqual(preservedPlatforms.native.platformer,platformEdited.native.platformer);
+  await receive('nes');
+  const expedition=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-expedition.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotExpeditionDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineStatus').textContent.includes('2 уровней · 6 объектов'));
+  await game.locator('#engineBossPanel summary').click();
+  await game.locator('#engineBossHP').fill('8');
+  await game.locator('#engineBossCharge').fill('40');
+  await game.locator('#engineBossApply').click();
+  const expeditionEdited=await send('game','nes');
+  assert.equal(expeditionEdited.native.entitySystem.types[0].health,8);
+  assert.equal(expeditionEdited.native.eventSystem.sensors.find(r=>r.from===1&&r.to===2).minAge,40);
+  await receive('nes');
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-expedition.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const expeditionBundle=await send('paint','game');compareGraphics(expedition,expeditionBundle.native);
+  assert.deepEqual(expeditionBundle.documents.game,expedition);
+  await receive('game',true);
+  const preservedExpedition=await send('game','nes');
+  for(const field of ['platformer','entitySystem','eventSystem','inventory','tracks'])assert.deepEqual(preservedExpedition.native[field],expeditionEdited.native[field]);
   await receive('nes');
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}

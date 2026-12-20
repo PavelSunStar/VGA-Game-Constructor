@@ -338,7 +338,24 @@ function entitySource(s,actions){
  ])s=replaceOnce(s,a,b);
  return s;
 }
-function entitySketch(s){return replaceOnce(s,'HP %u | Keys %u",unsigned(state.level+1),unsigned(LEVEL_COUNT),(unsigned long)state.score,unsigned(state.lives),unsigned(state.remaining)', 'HP %u Lives %u K %u",unsigned(state.level+1),unsigned(LEVEL_COUNT),(unsigned long)state.score,unsigned(state.hp),unsigned(state.lives),unsigned(state.remaining)');}
+function entitySketch(s){
+ s=replaceOnce(s,'HP %u | Keys %u",unsigned(state.level+1),unsigned(LEVEL_COUNT),(unsigned long)state.score,unsigned(state.lives),unsigned(state.remaining)', 'HP %u Lives %u K %u",unsigned(state.level+1),unsigned(LEVEL_COUNT),(unsigned long)state.score,unsigned(state.hp),unsigned(state.lives),unsigned(state.remaining)');
+ s='#include "entity_types.h"\n'+s;
+ return replaceOnce(s,'drawPlayerOrObject(a.x,a.y,objectFrame(state,q,i),c);',`drawPlayerOrObject(a.x,a.y,objectFrame(state,q,i),c);
+        // Health bar for typed enemies. Lookup the original maximum from the authored table.
+        unsigned maximum=0;
+        for(unsigned j=0;j<EntityBindingCount;++j){
+            if(entityBindings[j].key!=unsigned(state.level)*64+i)continue;
+            for(unsigned k=0;k<EntityTypeCount;++k)
+                if(entityTypes[k].id==entityBindings[j].type)maximum=entityTypes[k].hp;
+        }
+        const int bx=a.x-c.x,by=a.y-c.y-5;
+        if(maximum>1&&q.objects[i].type==Enemy&&bx>=0&&bx+11<SCREEN_W&&by>=0&&by+2<SCREEN_H){
+            vga.fillRect(bx,by,bx+11,by+2,8);
+            const int fill=12*unsigned(a.hp)/maximum;
+            if(fill)vga.fillRect(bx,by,bx+fill-1,by+2,2);
+        }`);
+}
 function eventSource(s,p){
  const Q=E.eventSystem;
  s=s.replace(/\bsolid\(/g,'solid(s,').replace('static bool solid(s,','static bool solid(const State& s,');
@@ -634,7 +651,13 @@ function platformExport(f,p){
  defs+='static const PlatformDef platformDefs[][8] = {\n'+rows.map(a=>'    {'+a.map(d=>'{'+[d.x,d.y,d.toX,d.toY,d.width,d.speed,d.tile,d.triggerVar,d.onTicks,d.offTicks].join(', ')+'}').join(', ')+'},').join('\n')+'\n};\n';
  defs+='static constexpr uint8_t platformCounts[] = {'+rows.map(a=>a.length).join(', ')+'};\n}\n';
  f['moving_platforms.h']=defs;
- f['game_engine.h']=f['game_engine.h'].replace('struct State {','struct PlatformState { int16_t x,y; int8_t dir; bool active; };\nstruct State {\n    PlatformState platforms[8];');
+ const persisted=E.inventory.used(p),dynamic=E.eventSystem.used(p);
+ const stateDef='struct PlatformState { int16_t x,y; int8_t dir; bool active; };\n';
+ f['game_engine.h']=f['game_engine.h'].replace('struct State {','struct State {\n    PlatformState platforms[8];');
+ if(persisted){
+  f['game_engine.h']=replaceOnce(f['game_engine.h'],'struct SavedProgress {',stateDef+'struct SavedProgress { PlatformState platforms[8];');
+ }else f['game_engine.h']=replaceOnce(f['game_engine.h'],'struct State {',stateDef+'struct State {');
+ const collision=dynamic?'solid(s,':'solid(';
  let cpp=f['game_engine.cpp'].replace('#include "levels.h"','#include "levels.h"\n#include "moving_platforms.h"');
  cpp=replaceOnce(cpp,'static void resetLevel(State& s,uint8_t i){',`static bool platformSupport(const State& s){
     for(unsigned i=0;i<platformCounts[s.level];++i){
@@ -659,7 +682,7 @@ static void advancePlatforms(State& s,const LevelData& l){
         const int x=routeCoordinate(d.x,d.toX,a.x,a.dir,d.speed);
         const int y=routeCoordinate(d.y,d.toY,a.y,a.dir,d.speed);
         const int dx=x-a.x,dy=y-a.y;
-        if(rider&&solid(l,s.x+dx,s.y+dy))continue;
+        if(rider&&${collision}l,s.x+dx,s.y+dy))continue;
         if(rider){
             s.x+=dx;
             s.y+=dy;
@@ -671,14 +694,39 @@ static void advancePlatforms(State& s,const LevelData& l){
     }
 }
 static void resetLevel(State& s,uint8_t i){`);
- cpp=replaceOnce(cpp,'s.grounded=solid(levels[i],s.x,s.y+1);',`for(unsigned j=0;j<platformCounts[i];++j){
+ cpp=replaceOnce(cpp,'s.grounded='+collision+'levels[i],s.x,s.y+1);',`for(auto& a:s.platforms)a={0,0,0,false};
+    for(unsigned j=0;j<platformCounts[i];++j){
         const auto& d=platformDefs[i][j];
         s.platforms[j]={d.x,d.y,1,true};
     }
-    s.grounded=solid(levels[i],s.x,s.y+1)||platformSupport(s);`);
+    s.grounded=${collision}levels[i],s.x,s.y+1)||platformSupport(s);`);
  cpp=replaceOnce(cpp,'const int dx=(int(input.right)', 'advancePlatforms(s,l);\n    const int dx=(int(input.right)');
- cpp=cpp.replaceAll('s.grounded=solid(l,s.x,s.y+1);','s.grounded=solid(l,s.x,s.y+1)||platformSupport(s);');
- cpp=replaceOnce(cpp,'if(solid(l,s.x,y)){s.vy=0;break;}','if(solid(l,s.x,y)||(dy>0&&platformSupport(s))){s.vy=0;break;}');
+ cpp=cpp.replaceAll('s.grounded='+collision+'l,s.x,s.y+1);','s.grounded='+collision+'l,s.x,s.y+1)||platformSupport(s);');
+ cpp=replaceOnce(cpp,'if('+collision+'l,s.x,y)){s.vy=0;break;}','if('+collision+'l,s.x,y)||(dy>0&&platformSupport(s))){s.vy=0;break;}');
+ if(persisted){
+  cpp=replaceOnce(cpp,'d.progress=s.progress;d.level=s.level;', 'd.progress=s.progress;for(unsigned i=0;i<8;++i)d.platforms[i]=s.platforms[i];d.level=s.level;');
+  cpp=replaceOnce(cpp,'s.grounded=solid(s,levels[s.level],s.x,s.y+1);','for(unsigned i=0;i<8;++i)s.platforms[i]=d.platforms[i];\n s.grounded=solid(s,levels[s.level],s.x,s.y+1)||platformSupport(s);');
+  cpp=replaceOnce(cpp,'if(w.i!=SAVE_BYTES-4)return false;',`for(const auto& a:d.platforms){
+    w.u16(a.x);w.u16(a.y);w.u8(a.dir==1?1:a.dir==-1?2:0);w.u8(a.active);
+ }
+ if(w.i!=SAVE_BYTES-4)return false;`);
+  cpp=replaceOnce(cpp,'return restoreCheckpoint(s,d,false);',`for(unsigned i=0;i<8;++i){
+    const int x=r.i16(),y=r.i16();
+    const unsigned direction=r.u8(),active=r.u8();
+    if(i>=platformCounts[d.level]){
+        if(x||y||direction||active)return false;
+        continue;
+    }
+    const auto& def=platformDefs[d.level][i];
+    const bool visible=!def.offTicks||!d.sceneTick||(d.sceneTick-1)%(def.onTicks+def.offTicks)<def.onTicks;
+    if(x<minInt(def.x,def.toX)||x>maxInt(def.x,def.toX)||
+       y<minInt(def.y,def.toY)||y>maxInt(def.y,def.toY)||
+       direction<1||direction>2||active>1||bool(active)!=visible)return false;
+    d.platforms[i]={int16_t(x),int16_t(y),int8_t(direction==1?1:-1),bool(active)};
+ }
+ if(r.i!=SAVE_BYTES-4)return false;
+ return restoreCheckpoint(s,d,false);`);
+ }
  f['game_engine.cpp']=cpp;
  f['PlatformGame.ino']='#include "moving_platforms.h"\n'+f['PlatformGame.ino'];
  f['PlatformGame.ino']=replaceOnce(f['PlatformGame.ino'],'tileMap.setCamera(c.x,c.y);vga.cls(0);tileMap.draw();',`tileMap.setCamera(c.x,c.y);vga.cls(0);tileMap.draw();
@@ -688,7 +736,7 @@ static void resetLevel(State& s,uint8_t i){`);
         if(a.active)for(int offset=0;offset<d.width;offset+=16)
             tileImages.putSprite(a.x+offset-c.x,a.y-c.y,0,d.tile);
     }`);
- f['README.md']+='\nMoving platforms: one-way top contact, carry, ping-pong, optional trigger variable and on/off ticks. Fixed maximum 8 per level. Route must remain clear of static tiles and other routes. No crushing or side collision.\n';
+ f['README.md']+='\nMoving platforms: one-way top contact, carry, ping-pong, optional trigger variable and on/off ticks. Fixed maximum 8 per level. Route must remain clear of static tiles, dynamic door cells and other routes. Rider collides with closed doors. Inventory checkpoints store platform position, direction and visibility in 48 extra bytes. No crushing or side collision.\n';
 }
 function files(p){
  const d=E.diagnose(p);if(!d.ok)throw Error(d.issues.join('; '));const c=E.config(p),runtime=R.config(p).enabled?R.plan(p,S,E):null;if(runtime&&!runtime.ok)throw Error(runtime.issues.join('; '));if(V.rules(p).length&&c.code)throw Error('Визуальные правила требуют стандартный C++ шаблон');const q={...p,romName:'',romBase64:null,entries:[],labels:{}};delete q.analysis;delete q.logic;

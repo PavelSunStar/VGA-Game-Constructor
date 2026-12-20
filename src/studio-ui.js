@@ -208,7 +208,17 @@ function engineDraw(){
  }
  ctx.lineWidth=2;if(E.world.used(p)){for(const r of E.world.config(p).portals)if(r.from===s.level){ctx.strokeStyle=p.palette[E.world.allowed(s,r)?2:8];ctx.strokeRect(r.x*16-cam.x+1,r.y*16-cam.y+1,13,13);}}else{ctx.strokeStyle=p.palette[(s.remaining||!s.gate)?8:2];ctx.strokeRect(q.gx*16-cam.x+1,q.gy*16-cam.y+1,13,13);}
  const draw=(x,y,id)=>{const im=p.sprites[id],a=engineSprites[id];ctx.drawImage(a,x-cam.x+Math.trunc((12-im.w)/2),y-cam.y+Math.trunc((14-im.h)/2));};
- q.objects.forEach((o,i)=>{const a=s.objects[i];if(E.objectEngine.active(a))draw(a.x,a.y,E.objectEngine.frame(o,a,s,c.animTicks));});
+ q.objects.forEach((o,i)=>{
+  const a=s.objects[i];
+  if(!E.objectEngine.active(a))return;
+  draw(a.x,a.y,E.objectEngine.frame(o,a,s,c.animTicks));
+  const maximum=E.entitySystem.at(p,s.level,i)?.health||0;
+  if(o.type==='enemy'&&maximum>1){
+   const x=a.x-cam.x,y=a.y-cam.y-5;
+   ctx.fillStyle=p.palette[8];ctx.fillRect(x,y,12,3);
+   ctx.fillStyle=p.palette[2];ctx.fillRect(x,y,Math.floor(12*a.hp/maximum),3);
+  }
+ });
  ctx.fillStyle=p.palette[2];for(const b of s.pulses)if(b.ttl)ctx.fillRect(b.x-cam.x,b.y-cam.y,4,4);
  ctx.fillStyle=p.palette[8];for(const b of s.hostileShots||[])if(b.ttl)ctx.fillRect(b.x-cam.x,b.y-cam.y,4,4);
  if(E.npc.used(p))for(const n of E.npc.config(p).npcs)if(n.level===s.level)draw(n.x*16+2,n.y*16+2,n.sprite);
@@ -258,6 +268,17 @@ function engineRender(){
   $('enginePlatformAdd').disabled=list.length>=8;
   $('enginePlatformApply').disabled=$('enginePlatformDelete').disabled=!list.length;
  }
+ if($('engineBossPanel')){
+  const boss=expeditionBoss(p);
+  $('engineBossPanel').hidden=!boss;
+  if(boss){
+   $('engineBossHP').value=boss.type.health;
+   $('engineBossCharge').value=boss.charge.minAge;
+   $('engineBossRage').value=boss.low[0].value;
+   $('engineBossShot').value=boss.shot.b;
+   $('engineBossRageShot').value=boss.rageShot.b;
+  }
+ }
  const valid=q.objects.length>0;engineObject=Math.max(0,Math.min(engineObject,q.objects.length-1));
  options('engineObject',valid?q.objects.map((o,i)=>[i,(i+1)+' · '+typeNames[o.type]+' ('+o.x+', '+o.y+')']):[[-1,'Нет объектов']],valid?engineObject:-1);
  const o=q.objects[engineObject]||{type:'coin',x:q.sx,y:q.sy,sprite:0,frames:1,required:false,range:0,speed:1,sound:-1};
@@ -288,6 +309,42 @@ if($('robotMusicDemo'))click('robotMusicDemo',async()=>{
  try{const response=await fetch('examples/robot-explorer-music.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
 });
 const platformFields=[['X','x'],['Y','y'],['ToX','toX'],['ToY','toY'],['Width','width'],['Speed','speed'],['Tile','tile'],['Trigger','triggerVar'],['On','onTicks'],['Off','offTicks']];
+function expeditionBoss(project){
+ const type=project.entitySystem?.types.find(t=>t.name==='Relay_Sentinel'&&t.machine);
+ if(!type)return null;
+ const sensors=project.eventSystem?.sensors.filter(r=>r.type===type.id)||[];
+ const charge=sensors.find(r=>r.from===1&&r.to===2&&r.condition==='elapsed');
+ const low=sensors.filter(r=>r.to===3&&r.condition==='lowHp');
+ const shot=type.actions.find(r=>r.state===2&&r.phase==='enter'&&r.kind==='shot');
+ const rageShot=type.actions.find(r=>r.state===3&&r.phase==='enter'&&r.kind==='shot');
+ return charge&&low.length&&shot&&rageShot?{type,charge,low,shot,rageShot}:null;
+}
+if($('robotExpeditionDemo'))click('robotExpeditionDemo',async()=>{
+ if(!confirm('Открыть экспедицию Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotExpeditionDemo');button.disabled=true;
+ try{
+  const response=await fetch('examples/robot-expedition.nesvga.json');
+  if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);
+  const data=S.load(await response.text());
+  if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');
+  reset(data);show('engine');
+ }finally{button.disabled=false;}
+});
+if($('engineBossApply')){
+ click('engineBossEntities',()=>show('entities'));
+ click('engineBossEvents',()=>show('events'));
+ click('engineBossApply',()=>{
+  const next=structuredClone(p),boss=expeditionBoss(next);
+  if(!boss)return;
+  boss.type.health=number('engineBossHP',2,255);
+  boss.charge.minAge=number('engineBossCharge',1,600);
+  const threshold=number('engineBossRage',1,boss.type.health-1);
+  for(const sensor of boss.low)sensor.value=threshold;
+  boss.shot.b=number('engineBossShot',1,6);
+  boss.rageShot.b=number('engineBossRageShot',1,6);
+  S.validate(next);p=next;engineChange();
+ });
+}
 if($('robotPlatformsDemo'))click('robotPlatformsDemo',async()=>{
  if(!confirm('Открыть испытательную станцию платформ? Несохранённые изменения будут потеряны.'))return;
  const button=$('robotPlatformsDemo');button.disabled=true;

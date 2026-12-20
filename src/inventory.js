@@ -23,7 +23,16 @@ function validate(p){
  for(const r of p.platformer.rules||[])need(!['enable','disable'].includes(r.action)||!['coin','trigger'].includes(scene(p,r.level)?.objects[r.target]?.type),'для сохранения collected нельзя enable/disable монеты и триггеры');
  return c;
 }
-const size=p=>SIZE+(W.used(p)?W.EXTRA:0)+(N.used(p)?N.EXTRA:0);
+// Six bytes per platform; the older 842-byte save remains unchanged.
+const hasPlatforms=p=>p.levels.some((_,i)=>scene(p,i).platforms?.length);
+const PLATFORM_EXTRA=8*6;
+const size=p=>SIZE+(W.used(p)?W.EXTRA:0)+(N.used(p)?N.EXTRA:0)+(hasPlatforms(p)?PLATFORM_EXTRA:0);
+function validatePlatformState(d,a,tick){
+ return a&&int(a.x,Math.min(d.x,d.toX),Math.max(d.x,d.toX))&&
+   int(a.y,Math.min(d.y,d.toY),Math.max(d.y,d.toY))&&
+   (a.dir===1||a.dir===-1)&&
+   a.active===(!d.offTicks||!tick||(tick-1)%(d.onTicks+d.offTicks)<d.onTicks);
+}
 function init(p,s){if(!used(p))return;const c=config(p);s.progress={qty:zero(ITEMS),doors:zero(DOORS),unlocked:zero(DOORS),flags:zero(FLAGS),retired:zero(RETIRED),equipped:-1};if(W.used(p))s.progress.world=W.init();if(N.used(p))s.progress.quests=N.init();for(const t of c.items)s.progress.qty[t.id]=t.initial;p.eventSystem.doors.forEach((d,i)=>s.progress.doors[i]=+d.initialOpen);autoEquip(p,s);}
 const has=(s,l,i)=>!!(s.progress.retired[l*8+(i>>3)]&(1<<(i&7)));
 function retire(p,s,i){if(used(p))s.progress.retired[s.level*8+(i>>3)]|=1<<(i&7);}
@@ -40,13 +49,24 @@ function collect(p,s,i,e){if(!used(p))return true;const b=config(p).pickups.find
 function doorAllowed(p,s,id,next){return !used(p)||!lock(p,id)||!!s.progress.unlocked[id]===!!next;}
 function tryUnlock(p,s,x,y,e){if(!used(p))return;for(const b of config(p).locks){const d=door(p,b.door);if(d.level!==s.level||s.progress.unlocked[b.door]||s.progress.qty[b.item]<b.amount||!(x<d.x*16+16&&x+12>d.x*16&&y<d.y*16+16&&y+14>d.y*16))continue;
  if(b.consume)change(p,s,b.item,-b.amount,e);s.progress.unlocked[b.door]=1;s.progress.doors[b.door]=1;s.eventDoors[b.door]=true;e.unlocks++;e.doorsChanged++;}}
-function capture(p,s,x,y){if(!used(p))return;W.remember(p,s);s.saved={level:s.level,x,y,score:s.score,lives:s.lives,sceneTick:s.sceneTick,gate:!!s.gate,vars:s.vars.slice(),ruleUsed:s.ruleUsed.map(Number),eventUsed:Array.from({length:96},(_,i)=>+!!s.eventUsed[i]),progress:structuredClone(s.progress)};s.checkpoint=s.score;}
+function capture(p,s,x,y){if(!used(p))return;W.remember(p,s);s.saved={level:s.level,x,y,score:s.score,lives:s.lives,sceneTick:s.sceneTick,gate:!!s.gate,vars:s.vars.slice(),ruleUsed:s.ruleUsed.map(Number),eventUsed:Array.from({length:96},(_,i)=>+!!s.eventUsed[i]),progress:structuredClone(s.progress)};
+ if(hasPlatforms(p))s.saved.platforms=structuredClone(s.platforms||[]);
+ s.checkpoint=s.score;}
 function restoreFields(s,snap,keepLives){s.progress=structuredClone(snap.progress);s.score=snap.score;s.checkpoint=snap.score;s.lives=keepLives?s.lives:snap.lives;s.won=false;s.over=false;s.saved=structuredClone(snap);s.saved.lives=s.lives;}
-function restoreLocals(s,snap){s.x=snap.x*16+2;s.y=snap.y*16+2;s.sceneTick=snap.sceneTick;s.gate=snap.gate;s.vars=snap.vars.slice();s.ruleUsed=snap.ruleUsed.map(Boolean);s.eventUsed=snap.eventUsed.map(Boolean);}
+function restoreLocals(s,snap){s.x=snap.x*16+2;s.y=snap.y*16+2;s.sceneTick=snap.sceneTick;s.gate=snap.gate;s.vars=snap.vars.slice();s.ruleUsed=snap.ruleUsed.map(Boolean);s.eventUsed=snap.eventUsed.map(Boolean);
+ if(snap.platforms?.length)s.platforms=structuredClone(snap.platforms);
+}
 const stable=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(stable):Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])]))):v;
 function fingerprint(p){const src=JSON.stringify(stable({levels:p.levels,platformer:p.platformer,entitySystem:p.entitySystem,eventSystem:p.eventSystem,actionEngine:p.actionEngine,stateMachine:p.stateMachine?.machine,inventory:p.inventory,worldGraph:p.worldGraph,npcSystem:p.npcSystem,cutscenes:p.cutscenes,tiles:p.tiles,sprites:p.sprites,palette:p.palette,tracks:p.tracks}));let h=2166136261;for(let i=0;i<src.length;i++)h=Math.imul(h^src.charCodeAt(i),16777619)>>>0;return h;}
 function hash(bytes,n=bytes.length){let h=2166136261;for(let i=0;i<n;i++)h=Math.imul(h^bytes[i],16777619)>>>0;return h;}
-function encode(p,s){need(used(p)&&s.saved,'нет checkpoint');const a=new Uint8Array(size(p)),v=new DataView(a.buffer),d=s.saved,w=d.progress;let i=0;const u8=n=>a[i++]=n,u16=n=>{v.setInt16(i,n,true);i+=2;},u32=n=>{v.setUint32(i,n,true);i+=4;};[78,86,73,49].forEach(u8);u32(fingerprint(p));u32(d.score);u32(d.sceneTick>>>0);[d.level,d.x,d.y,d.lives,w.equipped<0?255:w.equipped,+d.gate].forEach(u8);for(const x of [w.qty,w.doors,w.unlocked])x.forEach(u8);w.flags.forEach(u16);w.retired.forEach(u8);d.vars.forEach(u16);d.ruleUsed.forEach(u8);d.eventUsed.forEach(u8);if(W.used(p))W.write(w.world,u8,u16,u32);if(N.used(p))w.quests.forEach(u8);need(i===size(p)-4,'ошибка размера');u32(hash(a,i));return a;}
+function encode(p,s){need(used(p)&&s.saved,'нет checkpoint');const a=new Uint8Array(size(p)),v=new DataView(a.buffer),d=s.saved,w=d.progress;let i=0;const u8=n=>a[i++]=n,u16=n=>{v.setInt16(i,n,true);i+=2;},u32=n=>{v.setUint32(i,n,true);i+=4;};[78,86,73,49].forEach(u8);u32(fingerprint(p));u32(d.score);u32(d.sceneTick>>>0);[d.level,d.x,d.y,d.lives,w.equipped<0?255:w.equipped,+d.gate].forEach(u8);for(const x of [w.qty,w.doors,w.unlocked])x.forEach(u8);w.flags.forEach(u16);w.retired.forEach(u8);d.vars.forEach(u16);d.ruleUsed.forEach(u8);d.eventUsed.forEach(u8);if(W.used(p))W.write(w.world,u8,u16,u32);if(N.used(p))w.quests.forEach(u8);
+ if(hasPlatforms(p)){
+  for(let j=0;j<8;j++){
+   const a=d.platforms[j];
+   u16(a?.x??0);u16(a?.y??0);u8(a?a.dir===1?1:2:0);u8(a?+a.active:0);
+  }
+ }
+ need(i===size(p)-4,'ошибка размера');u32(hash(a,i));return a;}
 function decode(p,bytes){need(used(p)&&bytes?.length===size(p),'неверный размер save');const a=Uint8Array.from(bytes),v=new DataView(a.buffer);need(v.getUint32(size(p)-4,true)===hash(a,size(p)-4),'повреждённая контрольная сумма');let i=0;const u8=()=>a[i++],u16=()=>{const x=v.getInt16(i,true);i+=2;return x;},u32=()=>{const x=v.getUint32(i,true);i+=4;return x;},array=(n,read=u8)=>Array.from({length:n},read);
  need(array(4).join(',')==='78,86,73,49'&&u32()===fingerprint(p),'save принадлежит другой версии проекта');
  const score=u32(),sceneTick=u32(),level=u8(),x=u8(),y=u8(),lives=u8(),eq=u8(),gate=u8(),w={qty:array(32),doors:array(32),unlocked:array(32),flags:array(16,u16),retired:array(512),equipped:eq===255?-1:eq},vars=array(8,u16),ruleUsed=array(64),eventUsed=array(96),q=scene(p,level);
@@ -57,7 +77,21 @@ function decode(p,bytes){need(used(p)&&bytes?.length===size(p),'неверный
  for(let l=0;l<64;l++)for(let j=0;j<64;j++)if(w.retired[l*8+(j>>3)]&(1<<(j&7)))need(isRetirable(p,l,j),'неверный флаг собранного объекта');
  if(W.used(p)){w.world=W.read(array,u16,u32);W.verify(p,w.world,level,sceneTick,gate,vars,ruleUsed,eventUsed);}
  if(N.used(p)){w.quests=array(32);N.verify(p,w.quests);}
- return {score,sceneTick,level,x,y,lives,gate:!!gate,progress:w,vars,ruleUsed,eventUsed};}
+ const snap={score,sceneTick,level,x,y,lives,gate:!!gate,progress:w,vars,ruleUsed,eventUsed};
+ if(hasPlatforms(p)){
+  snap.platforms=[];
+  const defs=q.platforms||[];
+  for(let j=0;j<8;j++){
+   const x=u16(),y=u16(),dir=u8(),active=u8();
+   if(j>=defs.length){need(x===0&&y===0&&dir===0&&active===0,'неверная пустая платформа');continue;}
+   need((dir===1||dir===2)&&active<=1,'неверное состояние платформы');
+   const a={x,y,dir:dir===1?1:-1,active:!!active};
+   need(validatePlatformState(defs[j],a,sceneTick),'платформа вне маршрута или неверная фаза');
+   snap.platforms.push(a);
+  }
+ }
+ need(i===size(p)-4,'неверный размер save');
+ return snap;}
 function slotKey(p){return 'nes-vga-checkpoint-'+fingerprint(p).toString(16).padStart(8,'0');}
 function saveLocal(p,s,storage){const bytes=encode(p,s);storage.setItem(slotKey(p),JSON.stringify(Array.from(bytes)));return bytes;}
 function loadLocal(p,storage){const value=storage.getItem(slotKey(p));need(value!==null,'нет сохранения для этой версии проекта');let bytes;try{bytes=JSON.parse(value);}catch{throw Error('Game Inventory: повреждено локальное сохранение');}need(Array.isArray(bytes)&&bytes.length===size(p)&&bytes.every(n=>int(n,0,255)),'неверный локальный save');return Uint8Array.from(bytes);}
