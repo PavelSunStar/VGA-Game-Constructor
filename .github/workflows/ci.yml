@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: PavelSunStar/VGA_esp32s3
-          ref: 3308b81ba282e31126dad2eb47079b7825d85f0e
+          ref: 6f0504b0b554aa7469693a507f1d035895b2dcfe
           path: VGA_esp32s3
       - uses: actions/setup-node@v4
         with:
@@ -92,17 +92,5 @@ jobs:
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_jump
       - name: Generate the native game
         run: node VGA-Game-Constructor/tools/export-robot.cjs build
-      - name: Linux header case compatibility for upstream VGA library
-        # The pinned library uses esp_LCD_panel_ops.h. Linux is case-sensitive.
-        # Apply only to the CI checkout; do not modify the upstream repository.
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          file = Path("VGA_esp32s3/src/include/VGA_Init.cpp")
-          original = file.read_bytes()
-          old = b"#include <esp_LCD_panel_ops.h>"
-          assert original.count(old) == 1, "Revisit pinned upstream compatibility fix"
-          file.write_bytes(original.replace(old, b"#include <esp_lcd_panel_ops.h>"))
-          PY
       - name: Compile the full native game
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" build/PlatformGame
