@@ -6,7 +6,8 @@
 - Arduino CLI 1.3.1
 - Arduino ESP32 core 3.3.5
 - FQBN для автоматической компиляции: `esp32:esp32:esp32s3` (generic ESP32-S3, параметры по умолчанию)
-- [VGA_esp32s3 1.0.0, закреплённый commit](https://github.com/PavelSunStar/VGA_esp32s3/tree/89a03572095aea68f9d5ff27d3d16d83ddaaf8bc).
+- [VGA_esp32s3 1.0.0, закреплённый commit](https://github.com/PavelSunStar/VGA_esp32s3/tree/3308b81ba282e31126dad2eb47079b7825d85f0e).
+- В Linux CI применяется только временная поправка регистра имени заголовка `esp_LCD_panel_ops.h` → `esp_lcd_panel_ops.h` в локальной копии зависимости. Репозиторий библиотеки не изменяется. На регистрозависимой файловой системе при ручной сборке потребуется эта же поправка до исправления upstream.
 - Из корня Game Constructor: `node tools/export-robot.cjs build`. Это те же исходники, что создаёт кнопка экспортирования игры.
 - После установки toolchain и библиотеки: `arduino-cli compile --fqbn esp32:esp32:esp32s3 --library /path/to/VGA_esp32s3 build/PlatformGame`. GitHub Actions выполняет команду без подключения платы; фактический результат смотрите в Actions.
 
