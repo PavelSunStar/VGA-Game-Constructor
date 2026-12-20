@@ -24,6 +24,41 @@ const server=http.createServer((req,res)=>{
     await p.goto('http://127.0.0.1:'+server.address().port+'/'+repo+'/');await p.locator('#vgaLinkOpen').waitFor({state:'visible'});
   }
   await pages.paint.waitForFunction(()=>recoveryReady&&!busy);
+  // Same editor implementation in all three projects, and real native controls.
+  for(const name of ['code-editor.js','code-editor.css']){
+    const shared=fs.readFileSync(path.join(parent,repos.game,name),'utf8');
+    for(const repo of [repos.paint,repos.nes])assert.equal(fs.readFileSync(path.join(parent,repo,name),'utf8'),shared);
+  }
+  const gamePage=pages.game,nesPage=pages.nes,paintPage=pages.paint;
+  await gamePage.locator('[data-tab="engine"]').click();
+  const code=gamePage.locator('#engineCode');
+  await gamePage.waitForFunction(()=>document.querySelector('#engineCode').closest('.vce-editor')?.querySelector('.vce-highlight .vce-keyword'));
+  const originalCode=await code.inputValue();
+  await code.fill('int main() {\n    return 0;\n}\n');
+  await gamePage.waitForFunction(()=>document.querySelector('#engineCode').closest('.vce-editor').querySelector('.vce-numbers').textContent==='1\n2\n3\n4');
+  assert.equal(await code.inputValue(),'int main() {\n    return 0;\n}\n');
+  await code.evaluate((e,value)=>{e.value=value;},originalCode);
+  await gamePage.waitForFunction(text=>document.querySelector('#engineCode').closest('.vce-editor').querySelector('.vce-highlight').textContent.trimEnd()===text.trimEnd(),originalCode);
+  await nesPage.waitForFunction(()=>document.querySelector('#npIR').closest('.vce-editor'));
+  const old=await nesPage.locator('#npIR').inputValue();
+  await nesPage.locator('#npIR').evaluate(e=>{e.value='{"name": true}';});
+  await nesPage.waitForFunction(()=>document.querySelector('#npIR').closest('.vce-editor').querySelector('.vce-highlight .vce-key')?.textContent==='"name"');
+  await nesPage.locator('#npIR').evaluate((e,v)=>{e.value=v;},old);
+  // Paint is a standalone HTML app: actual generated source viewer.
+  await paintPage.waitForFunction(()=>document.getElementById('vceBuildPreview'));
+  await paintPage.evaluate(()=>document.getElementById('buildDialog').showModal());
+  await paintPage.locator('#vceBuildPreview').click();
+  await paintPage.locator('#vceBuildFile').selectOption('src/vga_runtime.cpp');
+  assert.ok((await paintPage.locator('#vceBuildSource').inputValue()).includes('namespace vga'));
+  assert.ok(await paintPage.locator('#vceBuildSource').evaluate(e=>e.readOnly));
+  await paintPage.waitForFunction(()=>document.querySelector('#vceBuildSource').closest('.vce-editor').querySelector('.vce-highlight .vce-keyword'));
+  await paintPage.locator('#vceBuildDialog').getByRole('button',{name:'Закрыть',exact:true}).click();
+  await paintPage.evaluate(()=>document.getElementById('buildDialog').close());
+  const book=await context.newPage();book.on('pageerror',e=>errors.push('book: '+e.message));await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html');
+  await book.waitForFunction(()=>document.querySelector('pre[data-vga-code]')?.closest('.vce-editor'));
+  await book.close();
+  console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
+
   const dialog=p=>p.locator('#vgaLinkDialog');
   const status=p=>dialog(p).getByRole('status');
   const button=(p,name)=>dialog(p).getByRole('button',{name,exact:true});
