@@ -90,6 +90,15 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#animInfo').textContent(), /кадр: #6/);
   await book.locator('#animState').selectOption('hurt');
   assert.match(await book.locator('#animInfo').textContent(), /кадр: #9.*hurt/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-guard-lab');
+  await book.locator('#guardTarget').fill('150');
+  await book.locator('#guardStep').click();
+  assert.match(await book.locator('#guardInfo').textContent(), /Тик: 1 · x: 115 · Преследование/);
+  await book.locator('#guardTarget').fill('20');
+  await book.locator('#guardStep').click();
+  assert.match(await book.locator('#guardInfo').textContent(), /Тик: 2.*Патруль/);
+  await book.locator('#guardReset').click();
+  assert.match(await book.locator('#guardInfo').textContent(), /Тик: 0 · x: 114/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -141,6 +150,16 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(animBundle.documents.game,animated);
   await receive('game',true);
   assert.equal(await game.locator('#enginePoseEnable').isChecked(),true);
+  const guardRoom=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-guard-room.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotGuardDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineStatus').textContent.includes('1 уровней'));
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-guard-room.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const guardBundle=await send('paint','game');compareGraphics(guardRoom,guardBundle.native);
+  assert.deepEqual(guardBundle.documents.game,guardRoom);
+  await receive('game',true);
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

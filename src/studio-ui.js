@@ -221,6 +221,11 @@ if($('robotAnimDemo'))click('robotAnimDemo',async()=>{
  const button=$('robotAnimDemo');button.disabled=true;
  try{const response=await fetch('examples/robot-explorer-animation.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
 });
+if($('robotGuardDemo'))click('robotGuardDemo',async()=>{
+ if(!confirm('Открыть учебную комнату охранника? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotGuardDemo');button.disabled=true;
+ try{const response=await fetch('examples/robot-guard-room.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
+});
 if($('enginePoseApply'))click('enginePoseApply',()=>{
  const c=engineCfg(),old=c.playerAnimation;
  if(!$('enginePoseEnable').checked){delete c.playerAnimation;engineChange();return;}
