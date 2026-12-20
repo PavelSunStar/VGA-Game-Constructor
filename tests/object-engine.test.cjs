@@ -52,7 +52,7 @@ const testCases=[false,true];
 for(const compressed of testCases){
  const copy=structuredClone(p);R.setEnabled(copy,compressed);
  if(compressed){const r=R.plan(copy,S,E);assert.equal(r.stats.assetBytes.behaviors,153);assert.equal(r.stats.activeObjectSlots,7);}
- const f=X.files(copy);assert.equal(Object.keys(f).length,compressed?15:13);assert.match(f['PlatformGame/object_behaviors.h'],/BEHAVIOR_COUNT=9/);assert.ok(f['PlatformGame/game_engine.cpp'].includes('advanceActor'));assert.ok(f['PlatformGame/PlatformGame.ino'].includes('objectFrame(state,q,i)'));assert.equal(JSON.parse(f['PlatformGame/project.nesvga.json']).romBase64,null);
+ const f=X.files(copy);assert.equal(Object.keys(f).length,compressed?15:13);assert.match(f['PlatformGame/object_behaviors.h'],/BEHAVIOR_COUNT=9/);assert.ok(f['PlatformGame/game_engine.cpp'].includes('advanceActor'));assert.match(f['PlatformGame/PlatformGame.ino'],/objectFrame\(state,\s*q,\s*i\)/);assert.equal(JSON.parse(f['PlatformGame/project.nesvga.json']).romBase64,null);
  const temp=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'objects-')),dir=path.join(temp,'PlatformGame'),inc=path.join(temp,'include');
  try{
   for(const [name,data] of Object.entries(f)){const dest=path.join(temp,name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,data);}

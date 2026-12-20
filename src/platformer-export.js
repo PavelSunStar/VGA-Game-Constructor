@@ -1,5 +1,5 @@
 /* Native ESP32-S3 export for Game Engine Pro, MIT. */
-(function(root,factory){const c=typeof module==='object'&&module.exports,api=factory(c?require('./studio-core.js'):root.NESStudio,c?require('./native-builder.js'):root.NESNative,c?require('./platformer-core.js'):root.NESPlatformer,c?require('./visual-rules.js'):root.NESVisualRules,c?require('./native-kernels.js'):root.NESNativeKernels,c?require('./runtime-loader.js'):root.NESRuntimeLoader,c?require('./fsm-schema.js'):root.NESFSM,c?require('./action-engine.js'):root.NESActionEngine);if(c)module.exports=api;else root.NESPlatformExport=api;})(typeof globalThis==='object'?globalThis:this,function(S,B,E,V,K,R,F,J){
+(function(root,factory){const c=typeof module==='object'&&module.exports,api=factory(c?require('./studio-core.js'):root.NESStudio,c?require('./native-builder.js'):root.NESNative,c?require('./platformer-core.js'):root.NESPlatformer,c?require('./visual-rules.js'):root.NESVisualRules,c?require('./native-kernels.js'):root.NESNativeKernels,c?require('./runtime-loader.js'):root.NESRuntimeLoader,c?require('./fsm-schema.js'):root.NESFSM,c?require('./action-engine.js'):root.NESActionEngine,c?require('./cpp-format.js'):root.NESCppFormat);if(c)module.exports=api;else root.NESPlatformExport=api;})(typeof globalThis==='object'?globalThis:this,function(S,B,E,V,K,R,F,J,Format){
 'use strict';
 const HPP=`#pragma once
 #include <stdint.h>
@@ -632,7 +632,10 @@ function files(p){
  }
  if(E.cutscenes.used(p))cutsceneExport(f,p);
  if(E.gui?.used(p))guiExport(f,p);
+ // All structural substitutions are complete. Preserve custom C++ verbatim.
+ for(const name of ['PlatformGame.ino','game_engine.h','game_config.h','platform_config.h','runtime_levels.cpp','game_engine.cpp'])
+  if(f[name]!==undefined&&!(name==='game_engine.cpp'&&c.code))f[name]=Format.format(f[name]);
  return Object.fromEntries(Object.entries(f).map(([k,v])=>[root+k,v]));
 }
-return {CPP,files,zip:p=>B.zip(files(p))};
+return {CPP:Format.format(CPP),files,zip:p=>B.zip(files(p))};
 });

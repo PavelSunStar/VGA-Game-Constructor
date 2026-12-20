@@ -1,5 +1,5 @@
 /* Native Game Builder. Original, portable grid-game template. MIT. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./studio-core.js'):root.NESStudio);if(typeof module==='object'&&module.exports)module.exports=api;else root.NESNative=api;})(typeof globalThis==='object'?globalThis:this,function(S){
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./studio-core.js'):root.NESStudio,typeof module==='object'&&module.exports?require('./cpp-format.js'):root.NESCppFormat);if(typeof module==='object'&&module.exports)module.exports=api;else root.NESNative=api;})(typeof globalThis==='object'?globalThis:this,function(S,Format){
 'use strict';
 const W=320,H=240,TILE=16;
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
@@ -213,6 +213,8 @@ function files(p){
  const q={...p,romName:'',romBase64:null,entries:[],labels:{}};delete q.analysis;delete q.logic;
  const root='NativeGame/';const out={};
  for(const [name,content] of Object.entries({'NativeGame.ino':INO,'platform_config.h':PLATFORM_H,'game_config.h':cfg,'game_logic.h':LOGIC_H,'game_logic.cpp':c.code||DEFAULT_LOGIC,'palette.h':S.header(p,'palette'),'sprites.h':S.header(p,'sprites'),'tiles.h':S.header(p,'tiles'),'levels.h':S.header(p,'levels'),'audio.h':S.header(p,'audio'),'project.nesvga.json':S.serialize(q),'README.md':'# Native Game Builder 0.11\n\nOriginal grid-game template, not an emulator and not a translated ROM.\nOpen NativeGame.ino in Arduino IDE. Install the VGA_esp32s3 library from https://github.com/PavelSunStar/VGA_esp32s3 and select your ESP32-S3 board with PSRAM configured as appropriate. Uses 320×240 Indexed8, palette, double buffering.\n\nSerial Monitor 115200 baud: W/A/S/D moves one tile, R resets. Optional buttons and passive buzzer are disabled until you verify your board pinout and edit platform_config.h. Game rules: game_logic.cpp. Native input/render/audio: NativeGame.ino. Resource headers and original editable project are included; no ROM or emulator.\n\nKnown pixel/map/framebuffer buffers: '+d.knownBufferBytes+' B (excludes driver, sprite metadata, stack, runtime and DMA buffers). Hardware performance and available memory must be verified. Custom C++ must be compiled and tested separately. The browser preview only runs the standard rule template.\n'}))out[root+name]=content;
+ for(const name of ['NativeGame.ino','game_config.h','game_logic.h','platform_config.h','game_logic.cpp'])
+  if(!(name==='game_logic.cpp'&&c.code))out[root+name]=Format.format(out[root+name]);
  return out;
 }
 function zip(files){
@@ -239,5 +241,5 @@ function demo(){
  p.levels=[S.level('Signal garden',20,15),S.level('Relay passage',25,17)];p.levels.forEach((l,i)=>{for(let y=0;y<l.h;y++)for(let x=0;x<l.w;x++){const k=y*l.w+x,wall=x===0||y===0||x===l.w-1||y===l.h-1||(x===7&&y>2&&y<l.h-3&&y!==7)||(i===1&&x===16&&y>4&&y<l.h-2&&y!==12);l.col[k]=wall?1:0;l.map[k]=wall?1:(x+y)%11===0?2:0;}});
  p.native={version:1,sprite:0,sound:0,points:{0:{sx:1,sy:1,gx:18,gy:13},1:{sx:1,sy:1,gx:23,gy:15}},code:''};return {p,bytes:null};
 }
-return {W,H,TILE,dirs,walk,distances,point,config,diagnose,start,step,camera,DEFAULT_LOGIC,files,zip,demo};
+return {W,H,TILE,dirs,walk,distances,point,config,diagnose,start,step,camera,DEFAULT_LOGIC:Format.format(DEFAULT_LOGIC),files,zip,demo};
 });

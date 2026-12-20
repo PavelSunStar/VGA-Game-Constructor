@@ -1,0 +1,31 @@
+'use strict';
+const assert = require('node:assert/strict');
+const F = require('../src/cpp-format.js');
+const B = require('../src/native-builder.js');
+const E = require('../src/platformer-core.js');
+const X = require('../src/platformer-export.js');
+
+// Literal contents, comments, preprocessor lines and for-loop semicolons are not rewritten.
+const raw = '#define SUM(x, y) \\\n ((x)+(y))\nvoid f(){const char* s="x;{ // }";for(int i=0;i<3;++i){/* note; */if(i==1)continue;g(s);}}\n';
+const formatted = F.format(raw);
+assert.ok(formatted.includes('#define SUM(x, y) \\\n ((x)+(y))'));
+assert.ok(formatted.includes('"x;{ // }"'));
+assert.ok(formatted.includes('/* note; */'));
+assert.match(formatted, /for \(int i = 0; i < 3; \+\+i\) \{\n/);
+assert.deepEqual(F.tokens(formatted).map(t=>t.text.trimStart()),F.tokens(raw).map(t=>t.text.trimStart()));
+const base=E.demo().p;
+const files=X.files(base);
+assert.equal(files['PlatformGame/game_engine.cpp'],X.CPP);
+assert.ok(X.CPP.split('\n').length>250);
+assert.ok(Math.max(...X.CPP.split('\n').map(l=>l.length))<180);
+assert.match(X.CPP,/s\.x = q\.sx \* 16 \+ 2;\n\s+s\.y = q\.sy \* 16 \+ 2;/);
+assert.match(files['PlatformGame/game_engine.h'],/struct State \{\n/);
+assert.match(files['PlatformGame/PlatformGame.ino'],/void setup\(\) \{\n/);
+const grid=B.demo().p;
+assert.equal(B.files(grid)['NativeGame/game_logic.cpp'],B.DEFAULT_LOGIC);
+assert.match(B.DEFAULT_LOGIC,/s\.x = x;\n\s+s\.y = y;/);
+const custom='// Keep my layout\nvoid example(){int n=1;n++;}\n';
+base.platformer.code=custom;grid.native.code=custom;
+assert.equal(X.files(base)['PlatformGame/game_engine.cpp'],custom);
+assert.equal(B.files(grid)['NativeGame/game_logic.cpp'],custom);
+console.log('PASS: readable built-in editor templates and exported C++, token preservation, custom source unchanged');

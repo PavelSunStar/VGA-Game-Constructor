@@ -42,6 +42,10 @@ assert.equal(JSON.stringify(imported.tiles),JSON.stringify(headerFixture.tiles))
 
 assert.ok(!context.NESAnalyzer);assert.ok(!tabs.some(t=>t.dataset.tab==='preview'));
 assert.match(elements.engineStatus.textContent,/2 уровней/);
+assert.ok(elements.engineCode.value.split('\n').length>250);
+assert.equal(elements.engineCode.value,context.NESPlatformExport.CPP);
+ elements.engineCodeSave.click();elements.engineCodeReset.click();
+assert.equal(elements.engineCode.value,context.NESPlatformExport.CPP);
 elements.engineRestart.click();assert.match(elements.engineHud.textContent,/Sky terraces/);
 for(const id of ['assets','levels','audio','native','visual','fsm','project']){tab(id);assert.equal(elements[id].hidden,false);assert.notEqual(elements.status.className,'bottom-status error');}
 tab('fsm');elements.fsmNativeCreate.click();elements.fsmNativeApply.click();assert.match(elements.fsmNativeStatus.textContent,/Автомат сохранён/);
