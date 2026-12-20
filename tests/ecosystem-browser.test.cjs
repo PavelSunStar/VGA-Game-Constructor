@@ -173,6 +173,8 @@ const server=http.createServer((req,res)=>{
   const musicProject=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-explorer-music.nesvga.json'),'utf8'));
   await game.locator('[data-tab="engine"]').click();await game.locator('#robotMusicDemo').click();
   await game.waitForFunction(()=>document.querySelector('#engineLevelMusic').value==='4');
+  assert.equal(await game.locator('#engineLevelMusic').count(),1);
+  assert.ok(await game.locator('#engineLevelMusic').isVisible());
   await game.locator('#engineLevel').selectOption('1');
   assert.equal(await game.locator('#engineLevelMusic').inputValue(),'5');
   await game.locator('#engineMusicEdit').click();
