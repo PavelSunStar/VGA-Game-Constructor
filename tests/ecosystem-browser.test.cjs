@@ -109,6 +109,15 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#audioInfo').textContent(), /Музыка · 262 Гц/);
   await book.locator('#audioWorld').selectOption('5');
   assert.match(await book.locator('#audioInfo').textContent(), /Музыка · 196 Гц/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-events-lab');
+  await book.locator('[data-robot-event="door"]').click();
+  assert.match(await book.locator('#eventResult').textContent(),/условие не выполнено/);
+  for(const action of ['key','door','switch','repair','checkpoint','damage','heal','damage','damage','damage']){
+    await book.locator('[data-robot-event="'+action+'"]').click();
+  }
+  assert.match(await book.locator('#eventInfo').textContent(),/Ремкомплект: 1 · HP: 3 · Жизни: 2 · CP: активна/);
+  await book.locator('[data-robot-event="exit"]').click();
+  assert.match(await book.locator('#eventInfo').textContent(),/Победа/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -193,6 +202,29 @@ const server=http.createServer((req,res)=>{
   const updatedMusic=await send('game','nes');
   assert.deepEqual(updatedMusic.native.tracks,musicProject.tracks);
   assert.equal(updatedMusic.native.platformer.levels[1].musicTrack,4);
+  await receive('nes');
+  const eventProject=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-event-room.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotEventsDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineStatus').textContent.includes('1 уровней · 5 объектов'));
+  assert.equal(await game.locator('#robotEventsDemo').count(),1);
+  await game.locator('#engineMute').check();
+  await game.locator('#enginePlay').click();
+  await game.locator('#engineScreen').focus();
+  await game.keyboard.down('ArrowRight');
+  await game.waitForFunction(()=>document.querySelector('#engineInventoryHud').textContent.includes('CP 1:15,12'),{},{timeout:15000});
+  await game.keyboard.up('ArrowRight');
+  await game.locator('#engineSaveProgress').click();
+  await game.locator('#engineLoadProgress').click();
+  assert.match(await game.locator('#engineInventoryHud').textContent(),/Repair kit ×1.*CP 1:15,12/);
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-event-room.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const eventsBundle=await send('paint','game');compareGraphics(eventProject,eventsBundle.native);
+  assert.deepEqual(eventsBundle.documents.game,eventProject);
+  await receive('game',true);
+  const updatedEvents=await send('game','nes');
+  for(const field of ['inventory','eventSystem','entitySystem','platformer','tracks'])assert.deepEqual(updatedEvents.native[field],eventProject[field]);
   await receive('nes');
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}

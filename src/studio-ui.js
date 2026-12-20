@@ -266,6 +266,11 @@ if($('robotMusicDemo'))click('robotMusicDemo',async()=>{
  const button=$('robotMusicDemo');button.disabled=true;
  try{const response=await fetch('examples/robot-explorer-music.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
 });
+if($('robotEventsDemo'))click('robotEventsDemo',async()=>{
+ if(!confirm('Открыть релейную станцию Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotEventsDemo');button.disabled=true;
+ try{const response=await fetch('examples/robot-event-room.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
+});
 if($('engineMusicApply'))click('engineMusicApply',()=>{
     const scene=engineScene(),id=Number($('engineLevelMusic').value);
     if(id<0)delete scene.musicTrack;else scene.musicTrack=id;

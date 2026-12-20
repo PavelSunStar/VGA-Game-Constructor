@@ -36,6 +36,7 @@ jobs:
       - run: node tests/robot-animation.test.cjs
       - run: node tests/robot-guard.test.cjs
       - run: node tests/robot-music.test.cjs
+      - run: node tests/robot-events.test.cjs
       - run: node tests/cpp-format.test.cjs
       - run: node tests/runtime-loader-ui.test.mjs
       - run: node tests/runtime-loader.test.cjs
@@ -68,6 +69,7 @@ jobs:
       - run: node VGA-Game-Constructor/tests/robot-animation-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/robot-guard-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/robot-music-parity.test.cjs
+      - run: node VGA-Game-Constructor/tests/robot-events-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/ecosystem-browser.test.cjs
   esp32-compile:
     runs-on: ubuntu-latest
@@ -125,3 +127,9 @@ jobs:
         run: |
           node VGA-Game-Constructor/tools/export-robot.cjs music-build --music
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" music-build/PlatformGame
+      - name: Compile the book event example
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_events
+      - name: Generate and compile the event room
+        run: |
+          node VGA-Game-Constructor/tools/export-robot.cjs event-build --events
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" event-build/PlatformGame
