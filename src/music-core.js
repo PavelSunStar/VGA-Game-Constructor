@@ -20,5 +20,66 @@ function midi(track){
  const len=events.length;
  return Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,3,232,77,84,114,107,(len>>>24)&255,(len>>>16)&255,(len>>>8)&255,len&255,...events]);
 }
-return {midiNote,noteHz,noteName,vlq,midi};
+// Один голос: нота по времени, без накопления задержек между кадрами.
+function duration(track) {
+    return track?.notes.reduce((sum,note)=>sum+note.ms,0) || 0;
+}
+function toneAt(track, elapsed, loop=false) {
+    const total = duration(track);
+    if (!total || elapsed >= total && !loop) return null;
+    let position = elapsed % total;
+    for (const note of track.notes) {
+        if (position < note.ms) return note.hz;
+        position -= note.ms;
+    }
+    return null;
+}
+function selectTone(tracks, musicId, musicMs, effectId, effectMs) {
+    const effect = toneAt(tracks[effectId], effectMs);
+    if (effect !== null) return {hz:effect, source:'effect'};
+    const music = toneAt(tracks[musicId], musicMs, true);
+    return music === null ? {hz:0, source:'silence'} : {hz:music, source:'music'};
+}
+function hasMusic(p) {
+    return Object.values(p.platformer?.levels || {}).some(q=>q.musicTrack>=0);
+}
+// Native mirror. The track table is emitted by the existing audio.h generator.
+const schedulerHeader = `#pragma once
+#include "audio.h"
+
+enum AudioSource { Silence, Music, Effect };
+struct AudioTone {
+    uint16_t hz;
+    AudioSource source;
+};
+
+inline int toneAt(int trackId, uint32_t elapsed, bool loop = false) {
+    if (trackId < 0 || trackId >= int(SOUND_COUNT)) return -1;
+    const VGASoundTrack& track = game_sounds[trackId];
+    uint32_t total = 0;
+    for (unsigned i = 0; i < track.count; ++i) {
+        total += track.notes[i].ms;
+    }
+    if (!total || (!loop && elapsed >= total)) return -1;
+
+    uint32_t position = elapsed % total;
+    for (unsigned i = 0; i < track.count; ++i) {
+        const VGASoundNote& note = track.notes[i];
+        if (position < note.ms) return note.hz;
+        position -= note.ms;
+    }
+    return -1;
+}
+
+inline AudioTone selectTone(int musicId, uint32_t musicMs,
+                            int effectId, uint32_t effectMs) {
+    const int effect = toneAt(effectId, effectMs);
+    if (effect >= 0) return {uint16_t(effect), Effect};
+
+    const int music = toneAt(musicId, musicMs, true);
+    if (music >= 0) return {uint16_t(music), Music};
+    return {0, Silence};
+}
+`;
+return {midiNote,noteHz,noteName,vlq,midi,duration,toneAt,selectTone,hasMusic,schedulerHeader};
 });

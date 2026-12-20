@@ -1,5 +1,5 @@
 /* Native ESP32-S3 export for Game Engine Pro, MIT. */
-(function(root,factory){const c=typeof module==='object'&&module.exports,api=factory(c?require('./studio-core.js'):root.NESStudio,c?require('./native-builder.js'):root.NESNative,c?require('./platformer-core.js'):root.NESPlatformer,c?require('./visual-rules.js'):root.NESVisualRules,c?require('./native-kernels.js'):root.NESNativeKernels,c?require('./runtime-loader.js'):root.NESRuntimeLoader,c?require('./fsm-schema.js'):root.NESFSM,c?require('./action-engine.js'):root.NESActionEngine,c?require('./cpp-format.js'):root.NESCppFormat);if(c)module.exports=api;else root.NESPlatformExport=api;})(typeof globalThis==='object'?globalThis:this,function(S,B,E,V,K,R,F,J,Format){
+(function(root,factory){const c=typeof module==='object'&&module.exports,api=factory(c?require('./studio-core.js'):root.NESStudio,c?require('./native-builder.js'):root.NESNative,c?require('./platformer-core.js'):root.NESPlatformer,c?require('./visual-rules.js'):root.NESVisualRules,c?require('./native-kernels.js'):root.NESNativeKernels,c?require('./runtime-loader.js'):root.NESRuntimeLoader,c?require('./fsm-schema.js'):root.NESFSM,c?require('./action-engine.js'):root.NESActionEngine,c?require('./cpp-format.js'):root.NESCppFormat,c?require('./music-core.js'):root.NESMusic);if(c)module.exports=api;else root.NESPlatformExport=api;})(typeof globalThis==='object'?globalThis:this,function(S,B,E,V,K,R,F,J,Format,Music){
 'use strict';
 const HPP=`#pragma once
 #include <stdint.h>
@@ -578,6 +578,54 @@ static bool guiHandle(int key){
  f['PlatformGame.ino']=s;f['README.md']+='\nGUI & HUD 0.33: gui.h, hud.h and fonts.h contain editable Indexed8 screens and 5x7 pixel font. Serial W/S navigate, Enter/Space confirm, P back/pause, I inventory. Choose level starts a fresh game; inventory is read-only. Gameplay controls unchanged. Hardware testing pending.\n';
 }
 
+// Optional one-channel native score. Old projects retain their original player.
+function musicExport(f,p) {
+    f['audio_scheduler.h']=Music.schedulerHeader;
+    const ids=p.levels.map((_,i)=>E.level(p,i).musicTrack??-1);
+    let s=f['PlatformGame.ino'];
+    s=replaceOnce(s,'#include "audio.h"','#include "audio_scheduler.h"');
+    s=replaceOnce(s,'static int8_t trackID=-1;\nstatic uint16_t noteIndex=0;\nstatic uint32_t noteAt=0,lastTick=0,acc=0;',`static const int8_t musicTracks[]={${ids.join(', ')}};
+static int8_t effectId=-1;
+static int musicLevel=-1;
+static uint32_t musicAt=0,effectAt=0,lastTick=0,acc=0;
+static unsigned playingHz=0;`);
+    const start=s.indexOf('static void stopSound()');
+    const end=s.indexOf('static bool down(',start);
+    if(start<0||end<0)throw Error('Music adapter mismatch');
+    s=s.slice(0,start)+`static void stopSound(){
+    effectId=-1;
+    musicLevel=-1;
+    if(playingHz)outputHz(0);
+    playingHz=0;
+}
+static void playSound(int8_t id,uint32_t now){
+    if(id<0||id>=int(SOUND_COUNT))return;
+    effectId=id;
+    effectAt=now;
+}
+static void updateSound(uint32_t now,bool musicAllowed=true){
+    if(musicLevel!=state.level){
+        musicLevel=state.level;
+        musicAt=now;
+    }
+    const int id=musicAllowed&&!state.won&&!state.over?musicTracks[state.level]:-1;
+    const AudioTone next=selectTone(id,now-musicAt,effectId,now-effectAt);
+    if(next.source!=Effect)effectId=-1;
+    if(next.hz!=playingHz){
+        playingHz=next.hz;
+        outputHz(playingHz);
+    }
+}
+`+s.slice(end);
+    if(E.gui?.used(p)){
+        // Victory/defeat effect finishes in the result screen; pause clears audio.
+        s=replaceOnce(s,'guiOpen(guiState,state.won?GuiWin:GuiOver);stopSound();','guiOpen(guiState,state.won?GuiWin:GuiOver);');
+        s=replaceOnce(s,'if(guiState.screen!=Game){acc=0;jumpQueued=fireQueued=false;render();return;}',
+            'if(guiState.screen!=Game){acc=0;jumpQueued=fireQueued=false;updateSound(millis(),false);render();return;}');
+    }
+    f['PlatformGame.ino']=s;
+    f['README.md']+='\nE08: per-level looping monophonic music; latest event sound has priority including rests; soundtrack clock continues underneath effects. Entering a level or resuming from pause restarts its track. PIN_AUDIO remains disabled (-1) until a verified board pin is configured.\n';
+}
 function files(p){
  const d=E.diagnose(p);if(!d.ok)throw Error(d.issues.join('; '));const c=E.config(p),runtime=R.config(p).enabled?R.plan(p,S,E):null;if(runtime&&!runtime.ok)throw Error(runtime.issues.join('; '));if(V.rules(p).length&&c.code)throw Error('Визуальные правила требуют стандартный C++ шаблон');const q={...p,romName:'',romBase64:null,entries:[],labels:{}};delete q.analysis;delete q.logic;
  const names=['Coin','Enemy','Hazard','Trigger'];
@@ -645,6 +693,7 @@ uint8_t playerFrame(const State& s){
 uint8_t frameAt(uint8_t base`);
   f['PlatformGame.ino']=f['PlatformGame.ino'].replace('frameAt(PLAYER_SPRITE,PLAYER_FRAMES,state.tick,state.moving)','playerFrame(state)');
  }
+ if(Music?.hasMusic(p))musicExport(f,p);
  // All structural substitutions are complete. Preserve custom C++ verbatim.
  for(const name of ['PlatformGame.ino','game_engine.h','game_config.h','platform_config.h','runtime_levels.cpp','game_engine.cpp'])
   if(f[name]!==undefined&&!(name==='game_engine.cpp'&&c.code))f[name]=Format.format(f[name]);

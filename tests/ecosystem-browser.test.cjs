@@ -99,6 +99,16 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#guardInfo').textContent(), /Тик: 2.*Патруль/);
   await book.locator('#guardReset').click();
   assert.match(await book.locator('#guardInfo').textContent(), /Тик: 0 · x: 114/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-audio-lab');
+  assert.match(await book.locator('#audioInfo').textContent(), /Время: 0 мс · Музыка · 262 Гц/);
+  await book.locator('[data-robot-sfx="0"]').click();
+  assert.match(await book.locator('#audioInfo').textContent(), /Эффект · 392 Гц/);
+  await book.locator('#audioStep').click();
+  assert.match(await book.locator('#audioInfo').textContent(), /Эффект · 587 Гц/);
+  await book.locator('#audioStep').click();await book.locator('#audioStep').click();
+  assert.match(await book.locator('#audioInfo').textContent(), /Музыка · 262 Гц/);
+  await book.locator('#audioWorld').selectOption('5');
+  assert.match(await book.locator('#audioInfo').textContent(), /Музыка · 196 Гц/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -160,6 +170,28 @@ const server=http.createServer((req,res)=>{
   const guardBundle=await send('paint','game');compareGraphics(guardRoom,guardBundle.native);
   assert.deepEqual(guardBundle.documents.game,guardRoom);
   await receive('game',true);
+  const musicProject=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-explorer-music.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotMusicDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineLevelMusic').value==='4');
+  await game.locator('#engineLevel').selectOption('1');
+  assert.equal(await game.locator('#engineLevelMusic').inputValue(),'5');
+  await game.locator('#engineMusicEdit').click();
+  assert.equal(await game.locator('#trackSelect').inputValue(),'5');
+  await game.locator('[data-tab="engine"]').click();
+  await game.locator('#engineLevelMusic').selectOption('4');
+  await game.locator('#engineMusicApply').click();
+  assert.equal(await game.locator('#engineLevelMusic').inputValue(),'4');
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-explorer-music.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const musicBundle=await send('paint','game');compareGraphics(musicProject,musicBundle.native);
+  assert.deepEqual(musicBundle.documents.game,musicProject);
+  await receive('game',true);
+  const updatedMusic=await send('game','nes');
+  assert.deepEqual(updatedMusic.native.tracks,musicProject.tracks);
+  assert.equal(updatedMusic.native.platformer.levels[1].musicTrack,4);
+  await receive('nes');
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

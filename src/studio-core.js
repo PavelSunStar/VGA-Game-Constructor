@@ -46,6 +46,7 @@ function validate(p){
     }
     for(const [k,q] of Object.entries(c.levels)){
       check(/^(0|[1-9][0-9]?)$/.test(k)&&int(Number(k),0,p.levels.length-1)&&q&&['sx','sy','gx','gy'].every(v=>int(q[v],0,127))&&array(q.objects,0,64),'Invalid platformer level');
+      if(q.musicTrack!==undefined)check(track(q.musicTrack),'Invalid level music track');
       for(const o of q.objects){check(o&&['coin','enemy','hazard','trigger'].includes(o.type)&&int(o.x,0,127)&&int(o.y,0,127)&&frames(o.sprite,o.frames)&&typeof o.required==='boolean'&&int(o.range,0,8)&&int(o.speed,1,3)&&track(o.sound),'Invalid platformer object');if(o.behavior!==undefined)O.validate(o.behavior,o,p);}
     }
   }

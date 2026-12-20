@@ -59,7 +59,7 @@ change('notePitch',()=>{$('noteHz').value=String($('notePitch').value==='rest'?0
 click('trackMIDI',()=>download('track_'+track+'.mid',Music.midi(p.tracks[track]),'audio/midi'));
 function audioRender(){const t=p.tracks[track];txt('trackInfo',t.notes.length+' нот/пауз · '+t.notes.reduce((a,n)=>a+n.ms,0)+' мс');options('trackSelect',p.tracks.map((x,i)=>[i,x.name]),track);$('trackName').value=t.name;$('notes').replaceChildren(...t.notes.map((n,i)=>{const row=el('div',undefined,'note'),hz=el('input'),ms=el('input');hz.type=ms.type='number';hz.min='0';hz.max='12000';ms.min='10';ms.max='5000';hz.value=n.hz;ms.value=n.ms;hz.setAttribute('aria-label','Частота ноты '+i);ms.setAttribute('aria-label','Длительность ноты '+i);const commit=guard(()=>{let a=Number(hz.value),b=Number(ms.value);if(!Number.isInteger(a)||a<0||a>12000||!Number.isInteger(b)||b<10||b>5000){hz.value=n.hz;ms.value=n.ms;throw Error('Частота 0–12000; длительность 10–5000 мс');}n.hz=a;n.ms=b;audioRender();});hz.onchange=ms.onchange=commit;row.append(el('span',n.hz?Music.noteName(Music.midiNote(n.hz)):'Rest'),hz,ms,button('↑',()=>{if(i>0){[t.notes[i-1],t.notes[i]]=[t.notes[i],t.notes[i-1]];audioRender();}}),button('↓',()=>{if(i+1<t.notes.length){[t.notes[i+1],t.notes[i]]=[t.notes[i],t.notes[i+1]];audioRender();}}),button('Удалить',()=>{t.notes.splice(i,1);audioRender();}));return row;}));renderInspector();}
 change('trackSelect',()=>{track=Number($('trackSelect').value);audioRender();});click('trackAdd',()=>{if(p.tracks.length>=64)throw Error('Лимит 64 звука');p.tracks.push({name:$('trackName').value||'Sound '+(p.tracks.length+1),notes:[]});track=p.tracks.length-1;audioRender();renderShell();});click('trackRename',()=>{p.tracks[track].name=$('trackName').value;audioRender();renderShell();});click('noteAdd',()=>{const t=p.tracks[track];if(t.notes.length>=256)throw Error('Лимит 256 нот');t.notes.push({hz:number('noteHz',0,12000),ms:number('noteMs',10,5000)});audioRender();});
-function stopAudio(){audioEpoch++;audioNodes.forEach(n=>{try{n.stop();}catch(e){}});audioNodes=[];}
+function stopAudio(){musicVoice=null;musicLevel=-1;musicEffect=-1;audioEpoch++;audioNodes.forEach(n=>{try{n.stop();}catch(e){}});audioNodes=[];}
 click('trackStop',stopAudio);click('trackPlay',async()=>{stopAudio();const epoch=audioEpoch,notes=p.tracks[track].notes.map(n=>({...n}));const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio недоступен');if(!audioContext)audioContext=new C();await audioContext.resume();if(epoch!==audioEpoch||active!=='audio')return;let at=audioContext.currentTime+.02;for(const n of notes){const len=n.ms/1000;if(n.hz){const o=audioContext.createOscillator(),g=audioContext.createGain();o.type='square';o.frequency.value=n.hz;g.gain.value=.045;o.connect(g);g.connect(audioContext.destination);o.start(at);o.stop(at+len);audioNodes.push(o);}at+=len;}});
 function exportH(k){download(k==='all'?'vga_assets.h':k+'.h',S.header(p,k));}
 click('assetExport',()=>exportH(kind));click('levelExport',()=>exportH('levels'));click('audioExport',()=>exportH('audio'));document.querySelectorAll('[data-header]').forEach(e=>e.onclick=guard(()=>exportH(e.dataset.header)));
@@ -141,7 +141,41 @@ function engineDrawMap(){
  for(const [x,y,color] of [[q.sx,q.sy,'#7fe5c2'],[q.gx,q.gy,'#ffcd72']]){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(x*cell+1,y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));}
  q.objects.forEach((o,i)=>{const a=engineSprites[o.sprite];ctx.drawImage(a,o.x*cell+1,o.y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));ctx.strokeStyle=i===engineObject?'#fff':o.type==='enemy'||o.type==='hazard'?'#ff8e76':'#a4d4ff';ctx.lineWidth=1;ctx.strokeRect(o.x*cell+1,o.y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));});
 }
-function engineSound(id){
+// Один браузерный квадратный голос; выбор частоты совпадает с C++.
+let musicVoice=null,musicLevel=-1,musicEffect=-1,musicAt=0,effectAt=0;
+function engineAudioWake(){
+    if(!Music.hasMusic(p)||$('engineMute').checked)return;
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return;
+    try{
+        if(!audioContext)audioContext=new C();
+        audioContext.resume().catch(()=>{});
+    }catch(error){ /* Browser may block audio until a user gesture. */ }
+}
+function engineMusicTick(now){
+    if(!Music.hasMusic(p)||!engineState||$('engineMute').checked||!audioContext||audioContext.state!=='running')return;
+    if(musicLevel!==engineState.level){
+        musicLevel=engineState.level;
+        musicAt=now;
+    }
+    const id=E.level(p,musicLevel).musicTrack??-1;
+    const next=Music.selectTone(p.tracks,id,Math.max(0,now-musicAt),musicEffect,Math.max(0,now-effectAt));
+    if(next.source!=='effect')musicEffect=-1;
+    if(!musicVoice){
+        const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+        oscillator.type='square';
+        gain.gain.value=0;
+        oscillator.connect(gain);gain.connect(audioContext.destination);
+        oscillator.start();audioNodes.push(oscillator);
+        musicVoice={oscillator,gain};
+    }
+    if(next.hz)musicVoice.oscillator.frequency.value=next.hz;
+    musicVoice.gain.gain.value=next.hz ? 0.035 : 0;
+}
+function engineSound(id,forceLegacy=false){
+ if(!forceLegacy&&Music.hasMusic(p)&&engineRunning&&!$('engineMute').checked){
+    musicEffect=id;effectAt=performance.now();return;
+ }
  const t=p.tracks[id],C=window.AudioContext||window.webkitAudioContext;if(!t||!C||$('engineMute').checked)return;
  stopAudio();const epoch=audioEpoch;(async()=>{if(!audioContext)audioContext=new C();await audioContext.resume();if(epoch!==audioEpoch||active!=='engine'||!engineState)return;
  let at=audioContext.currentTime+.015;for(const n of t.notes){const len=n.ms/1000;if(n.hz){const o=audioContext.createOscillator(),g=audioContext.createGain();o.type='square';o.frequency.value=n.hz;g.gain.value=.04;o.connect(g);g.connect(audioContext.destination);o.start(at);o.stop(at+len);audioNodes.push(o);}at+=len;}})().catch(()=>{});
@@ -178,19 +212,20 @@ function engineDraw(){
 function engineAdvance(input){if(E.gui?.used(p)&&engineGUI?.screen!=='game')return;
  if(!engineState){if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');engineState=E.start(p);}
  const e=E.step(p,engineState,input);if(e.flags){const names={jump:'прыжок',coin:'жетон',trigger:'триггер',hurt:'урон',next:'новый уровень',win:'победа',over:'конец игры'};for(const [k,v] of Object.entries(E.EVENTS))if(e.flags&v)engineLog.push(engineState.tick+': '+names[k]);}if(e.ruleCount)engineLog.push(engineState.tick+': правил '+e.ruleCount+' · #'+(e.lastRule+1));if(e.shots||e.hits)engineLog.push(engineState.tick+': импульсы '+e.shots+' / попадания '+e.hits);if(e.actionCount||e.enemyHits)engineLog.push(engineState.tick+': FSM '+e.stateChanges+' · действий '+e.actionCount+' · вражеских выстрелов '+e.enemyShots+' · попаданий '+e.enemyHits+' · spawn '+e.spawns);if(e.enemyDamage||e.damageTaken||e.entityDeaths)engineLog.push(engineState.tick+': урон игроку '+e.damageTaken+' · врагам '+e.enemyDamage+' · побеждено '+e.entityDeaths);if(e.eventCount)engineLog.push(engineState.tick+': события '+e.eventCount+' · двери Δ '+e.doorsChanged+' · занято '+e.doorBlocked);if(e.itemsGranted||e.itemsSpent||e.unlocks||e.checkpointObject>=0)engineLog.push(engineState.tick+': инвентарь +'+e.itemsGranted+' / -'+e.itemsSpent+' · замки '+e.unlocks+(e.checkpointObject>=0?' · CHECKPOINT':''));if(e.portal!==undefined)engineLog.push(engineState.tick+': портал P'+e.portal+(e.portalBlocked?' BLOCKED':' → '+p.levels[engineState.level].name));if(engineLog.length>64)engineLog.splice(0,engineLog.length-64);if(e.sound>=0)engineSound(e.sound);
- if(engineState.won||engineState.over){if(engineGUI)E.gui.sync(engineGUI,engineState);engineRunning=false;engineKeys.clear();}
+ if(engineState.won||engineState.over){if(Music.hasMusic(p)){stopAudio();if(e.sound>=0)engineSound(e.sound,true);}if(engineGUI)E.gui.sync(engineGUI,engineState);engineRunning=false;engineKeys.clear();}
 }
 function engineLoop(now){
  if(!engineRunning||active!=='engine'||!studioVisible){engineStop();return;}
  if(!engineLast)engineLast=now;engineAcc+=Math.min(66.668,now-engineLast);engineLast=now;
  for(let n=0;engineAcc>=16.667&&n<4&&engineRunning;n++){engineAdvance({left:engineKeys.has('left'),right:engineKeys.has('right'),jump:engineJumpQueued,fire:engineFireQueued});engineJumpQueued=engineFireQueued=false;engineAcc-=16.667;}
+ if(engineRunning)engineMusicTick(now);
  engineDraw();if(engineRunning)engineRAF=requestAnimationFrame(engineLoop);else engineRAF=0;
 }
 function engineRender(){
  $('engineInventoryBar').hidden=!E.inventory.used(p);
  const c=E.config(p),d=E.diagnose(p);engineLevel=Math.min(engineLevel,p.levels.length-1);const q=E.level(p,engineLevel),l=p.levels[engineLevel];
  const sprites=p.sprites.map((a,i)=>[i,'#'+i+' · '+a.w+'×'+a.h]),sounds=[[-1,'Без звука'],...p.tracks.map((a,i)=>[i,a.name])];
- options('engineLevel',p.levels.map((a,i)=>[i,a.name]),engineLevel);options('engineHero',sprites,c.sprite);
+ options('engineLevel',p.levels.map((a,i)=>[i,a.name]),engineLevel);if($('engineLevelMusic'))options('engineLevelMusic',sounds,q.musicTrack??-1);options('engineHero',sprites,c.sprite);
  if($('enginePoseEnable')){
   $('enginePoseEnable').checked=!!c.playerAnimation;
   for(const key of ['idle','walk','jump','fall','hurt']){
@@ -226,6 +261,21 @@ if($('robotGuardDemo'))click('robotGuardDemo',async()=>{
  const button=$('robotGuardDemo');button.disabled=true;
  try{const response=await fetch('examples/robot-guard-room.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
 });
+if($('robotMusicDemo'))click('robotMusicDemo',async()=>{
+ if(!confirm('Открыть музыкальную версию Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotMusicDemo');button.disabled=true;
+ try{const response=await fetch('examples/robot-explorer-music.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
+});
+if($('engineMusicApply'))click('engineMusicApply',()=>{
+    const scene=engineScene(),id=Number($('engineLevelMusic').value);
+    if(id<0)delete scene.musicTrack;else scene.musicTrack=id;
+    S.validate(p);engineChange();
+});
+if($('engineMusicEdit'))click('engineMusicEdit',()=>{
+    const id=Number($('engineLevelMusic').value);
+    if(id>=0)track=id;
+    show('audio');
+});
 if($('enginePoseApply'))click('enginePoseApply',()=>{
  const c=engineCfg(),old=c.playerAnimation;
  if(!$('enginePoseEnable').checked){delete c.playerAnimation;engineChange();return;}
@@ -256,9 +306,9 @@ function engineSaveCode(){const s=$('engineCode').value;if(s.length>65536)throw 
 $('engineCode').oninput=guard(engineSaveCode);click('engineCodeSave',()=>{engineSaveCode();status('Нативный C++ сохранён в проекте');});click('engineCodeReset',()=>{if(confirm('Вернуть стандартную логику платформера?')){engineCfg().code='';engineChange();}});
 click('engineSave',()=>{engineSaveCode();download('platform-project.nesvga.json',S.serialize(p),'application/json');status('Сохранён проект платформера без ROM');});
 click('engineExport',()=>{engineSaveCode();download('PlatformGame.zip',X.zip(p),'application/zip');status('PlatformGame.zip · '+(p.runtimeLoader?.enabled?'Runtime Loader · ':'')+'нативный ESP32-S3 C++ · без ROM');});
-function engineGuiCommand(cmd){const G=E.gui;if(!G?.used(p))return;if(!engineGUI)engineGUI=G.start(p);if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');const before=engineGUI.screen,result=G.command(p,engineGUI,cmd,engineState);if(engineGUI.screen!==before||result.start!==undefined){engineStop();if(result.start!==undefined){engineState=E.start(p,result.start);engineLog=[];}if(engineGUI.screen==='game'){engineRunning=true;engineRAF=requestAnimationFrame(engineLoop);}}engineDraw();$('engineScreen').focus?.();}
+function engineGuiCommand(cmd){const G=E.gui;if(!G?.used(p))return;if(!engineGUI)engineGUI=G.start(p);if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');const before=engineGUI.screen,result=G.command(p,engineGUI,cmd,engineState);if(engineGUI.screen!==before||result.start!==undefined){engineStop();if(result.start!==undefined){engineState=E.start(p,result.start);engineLog=[];}if(engineGUI.screen==='game'){engineAudioWake();engineRunning=true;engineRAF=requestAnimationFrame(engineLoop);}}engineDraw();$('engineScreen').focus?.();}
 for(const [id,cmd] of [['engineGuiUp','up'],['engineGuiDown','down'],['engineGuiOK','ok'],['engineGuiBack','back'],['engineGuiInventory','inventory']])if($(id))click(id,()=>engineGuiCommand(cmd));
-click('enginePlay',()=>{if(E.gui?.used(p)&&engineGUI?.screen!=='game'){engineGuiCommand('ok');return;}if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');if(!engineState||engineState.won||engineState.over){engineState=E.start(p);engineLog=[];}engineRunning=true;engineLast=engineAcc=0;engineDraw();$('engineScreen').focus?.();engineRAF=requestAnimationFrame(engineLoop);});
+click('enginePlay',()=>{if(E.gui?.used(p)&&engineGUI?.screen!=='game'){engineGuiCommand('ok');return;}if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');if(!engineState||engineState.won||engineState.over){engineState=E.start(p);engineLog=[];}engineAudioWake();engineRunning=true;engineLast=engineAcc=0;engineDraw();$('engineScreen').focus?.();engineRAF=requestAnimationFrame(engineLoop);});
 click('enginePause',()=>{if(E.gui?.used(p)){engineGuiCommand('back');return;}engineStop();engineDraw();});click('engineRestart',()=>{if(!E.diagnose(p).ok)throw Error('Исправьте ошибки сцены');engineStop(true);if(!E.gui?.used(p))engineState=E.start(p);engineDraw();});click('engineStep',()=>{engineStop();engineAdvance({});engineDraw();});
 function engineCommand(name){if(E.gui?.used(p)&&engineGUI?.screen!=='game')return;if(engineRunning){if(name==='jump')engineJumpQueued=true;else if(name==='fire')engineFireQueued=true;}else{engineAdvance({[name]:true});engineDraw();}}
 for(const [id,name] of [['engineLeft','left'],['engineRight','right'],['engineJump','jump'],['engineFire','fire']]){
@@ -273,7 +323,7 @@ const engineKey=e=>({ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'ri
 $('engineScreen').onkeydown=guard(e=>{if(E.gui?.used(p)){const menu=engineGUI?.screen!=='game',cmd=({Escape:'back',p:'back',P:'back',i:'inventory',I:'inventory',...(menu?{ArrowUp:'up',ArrowDown:'down',w:'up',W:'up',s:'down',S:'down',Enter:'ok',' ':'ok'}:{})})[e.key];if(cmd||menu){e.preventDefault();if(cmd&&!e.repeat)engineGuiCommand(cmd);return;}}if(E.npc.used(p)&&(/^[1-4]$/.test(e.key)||e.key==='t'||e.key==='T')){e.preventDefault();if(!e.repeat)engineNPCCommand(/^[1-4]$/.test(e.key)?{choice:Number(e.key)-1}:{talk:true});return;}const ik=({e:'equip',E:'equip',h:'heal',H:'heal',s:'save',S:'save',l:'load',L:'load'})[e.key];if(ik&&E.inventory.used(p)){e.preventDefault();if(!e.repeat)engineInventoryCommand(ik);return;}const k=engineKey(e);if(!k)return;e.preventDefault();if(engineRunning){if(k==='jump'){if(!e.repeat)engineJumpQueued=true;}else if(k==='fire'){if(!e.repeat)engineFireQueued=true;}else engineKeys.add(k);}else engineCommand(k);});
 $('engineScreen').onkeyup=e=>{const k=engineKey(e);if(k){e.preventDefault();engineKeys.delete(k);}};
 $('engineScreen').onblur=()=>{engineKeys.clear();engineJumpQueued=engineFireQueued=false;};
-$('engineMute').onchange=()=>{if($('engineMute').checked)stopAudio();};
+$('engineMute').onchange=()=>{if($('engineMute').checked)stopAudio();else engineAudioWake();};
 const visualEventNames={enter:'Вход в сцену',tick:'Каждый тик',jump:'Прыжок',collect:'Жетон собран',trigger:'Триггер',near:'Игрок рядом',fire:'Клавиша F',hit:'Импульс попал'};
 const visualCondNames={always:'Всегда',varEq:'Переменная =',varGe:'Переменная ≥',varLt:'Переменная <',scoreGe:'Очки ≥',livesLe:'Жизни ≤',modeEq:'Состояние цели ='};
 const visualActionNames={setVar:'Записать переменную',addVar:'Изменить переменную',score:'Изменить очки',life:'Добавить жизни',mode:'Состояние противника',enable:'Активировать объект',disable:'Отключить объект',gate:'Замок выхода',pulse:'Создать импульс',sound:'Воспроизвести звук'};

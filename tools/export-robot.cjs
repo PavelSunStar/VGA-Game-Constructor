@@ -2,17 +2,18 @@
 // Reproduce the same native C++ export that the browser generates.
 const fs = require('node:fs');
 const path = require('node:path');
-const project = process.argv[3] === '--guard-room'
-    ? require('../examples/robot-guard-room.nesvga.json')
-    : process.argv[3] === '--collision-room'
-    ? require('../examples/robot-collision-room.nesvga.json')
-    : process.argv[3] === '--animation'
-        ? require('../examples/robot-explorer-animation.nesvga.json')
-        : require('../examples/robot-explorer.nesvga.json');
+const examples = {
+    '--guard-room': 'robot-guard-room',
+    '--collision-room': 'robot-collision-room',
+    '--animation': 'robot-explorer-animation',
+    '--music': 'robot-explorer-music'
+};
+const name = examples[process.argv[3]] || 'robot-explorer';
+const project = require('../examples/' + name + '.nesvga.json');
 const exporter = require('../src/platformer-export.js');
 
 if (!process.argv[2]) {
-    throw new Error('Usage: node tools/export-robot.cjs <output-directory> [--collision-room|--animation|--guard-room]');
+    throw new Error('Usage: node tools/export-robot.cjs <output-directory> [--collision-room|--animation|--guard-room|--music]');
 }
 
 const output = path.resolve(process.argv[2]);
