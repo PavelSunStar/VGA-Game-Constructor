@@ -37,3 +37,9 @@ MIT. Original demos; hardware validation pending.
 [Состав трёх студий и архивы оригиналов](docs/CONSOLIDATION.md).
 
 [Классические SFX, MIDI и Logic Studio](docs/legacy-tools.md).
+
+## Единая стратегия и roadmap
+
+[Общая концепция, этапы E00–E15 и критерии готовности](docs/ECOSYSTEM-ROADMAP.md) · [Интерактивный учебник](https://pavelsunstar.github.io/VGA-NES-Studio/book.html) · [VGA Link](docs/VGA-LINK.md).
+
+Цель: создавать оригинальные самостоятельные игры для ESP32-S3 с нуля или на основе разрешённого исследования, свободно редактировать миры, графику, персонажей, механику, музыку и звуки. Исходный ROM и эмулятор не нужны конечной игре.
