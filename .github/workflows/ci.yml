@@ -37,6 +37,7 @@ jobs:
       - run: node tests/robot-guard.test.cjs
       - run: node tests/robot-music.test.cjs
       - run: node tests/robot-events.test.cjs
+      - run: node tests/robot-platforms.test.cjs
       - run: node tests/cpp-format.test.cjs
       - run: node tests/runtime-loader-ui.test.mjs
       - run: node tests/runtime-loader.test.cjs
@@ -133,3 +134,9 @@ jobs:
         run: |
           node VGA-Game-Constructor/tools/export-robot.cjs event-build --events
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" event-build/PlatformGame
+      - name: Compile the book platform example
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_platforms
+      - name: Generate and compile the platform room
+        run: |
+          node VGA-Game-Constructor/tools/export-robot.cjs platform-build --platforms
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" platform-build/PlatformGame

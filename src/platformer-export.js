@@ -626,6 +626,70 @@ static void updateSound(uint32_t now,bool musicAllowed=true){
     f['PlatformGame.ino']=s;
     f['README.md']+='\nE08: per-level looping monophonic music; latest event sound has priority including rests; soundtrack clock continues underneath effects. Entering a level or resuming from pause restarts its track. PIN_AUDIO remains disabled (-1) until a verified board pin is configured.\n';
 }
+// Native adapter: same integer route, top contact and tick order as JS.
+function platformExport(f,p){
+ const rows=p.levels.map((_,i)=>E.level(p,i).platforms||[]);
+ let defs='#pragma once\n#include <stdint.h>\nnamespace Relay {\n';
+ defs+='struct PlatformDef { int16_t x,y,toX,toY; uint8_t width,speed,tile; int8_t triggerVar; uint16_t onTicks,offTicks; };\n';
+ defs+='static const PlatformDef platformDefs[][8] = {\n'+rows.map(a=>'    {'+a.map(d=>'{'+[d.x,d.y,d.toX,d.toY,d.width,d.speed,d.tile,d.triggerVar,d.onTicks,d.offTicks].join(', ')+'}').join(', ')+'},').join('\n')+'\n};\n';
+ defs+='static constexpr uint8_t platformCounts[] = {'+rows.map(a=>a.length).join(', ')+'};\n}\n';
+ f['moving_platforms.h']=defs;
+ f['game_engine.h']=f['game_engine.h'].replace('struct State {','struct PlatformState { int16_t x,y; int8_t dir; bool active; };\nstruct State {\n    PlatformState platforms[8];');
+ let cpp=f['game_engine.cpp'].replace('#include "levels.h"','#include "levels.h"\n#include "moving_platforms.h"');
+ cpp=replaceOnce(cpp,'static void resetLevel(State& s,uint8_t i){',`static bool platformSupport(const State& s){
+    for(unsigned i=0;i<platformCounts[s.level];++i){
+        const auto& d=platformDefs[s.level][i];
+        const auto& a=s.platforms[i];
+        if(a.active&&s.y+PH==a.y&&s.x<a.x+d.width&&s.x+PW>a.x)return true;
+    }
+    return false;
+}
+static int routeCoordinate(int origin,int target,int current,int direction,int speed){
+    const int end=direction>0?target:origin;
+    return current+sign(end-current)*minInt(speed,absInt(end-current));
+}
+static void advancePlatforms(State& s,const LevelData& l){
+    for(unsigned i=0;i<platformCounts[s.level];++i){
+        const auto& d=platformDefs[s.level][i];
+        auto& a=s.platforms[i];
+        const bool active=!d.offTicks||(s.sceneTick-1)%(d.onTicks+d.offTicks)<d.onTicks;
+        const bool rider=a.active&&active&&s.y+PH==a.y&&s.x<a.x+d.width&&s.x+PW>a.x;
+        a.active=active;
+        if(d.triggerVar>=0&&!s.vars[d.triggerVar])continue;
+        const int x=routeCoordinate(d.x,d.toX,a.x,a.dir,d.speed);
+        const int y=routeCoordinate(d.y,d.toY,a.y,a.dir,d.speed);
+        const int dx=x-a.x,dy=y-a.y;
+        if(rider&&solid(l,s.x+dx,s.y+dy))continue;
+        if(rider){
+            s.x+=dx;
+            s.y+=dy;
+            s.vy=0;
+        }
+        a.x=x;
+        a.y=y;
+        if(x==(a.dir>0?d.toX:d.x)&&y==(a.dir>0?d.toY:d.y))a.dir=-a.dir;
+    }
+}
+static void resetLevel(State& s,uint8_t i){`);
+ cpp=replaceOnce(cpp,'s.grounded=solid(levels[i],s.x,s.y+1);',`for(unsigned j=0;j<platformCounts[i];++j){
+        const auto& d=platformDefs[i][j];
+        s.platforms[j]={d.x,d.y,1,true};
+    }
+    s.grounded=solid(levels[i],s.x,s.y+1)||platformSupport(s);`);
+ cpp=replaceOnce(cpp,'const int dx=(int(input.right)', 'advancePlatforms(s,l);\n    const int dx=(int(input.right)');
+ cpp=cpp.replaceAll('s.grounded=solid(l,s.x,s.y+1);','s.grounded=solid(l,s.x,s.y+1)||platformSupport(s);');
+ cpp=replaceOnce(cpp,'if(solid(l,s.x,y)){s.vy=0;break;}','if(solid(l,s.x,y)||(dy>0&&platformSupport(s))){s.vy=0;break;}');
+ f['game_engine.cpp']=cpp;
+ f['PlatformGame.ino']='#include "moving_platforms.h"\n'+f['PlatformGame.ino'];
+ f['PlatformGame.ino']=replaceOnce(f['PlatformGame.ino'],'tileMap.setCamera(c.x,c.y);vga.cls(0);tileMap.draw();',`tileMap.setCamera(c.x,c.y);vga.cls(0);tileMap.draw();
+    for(unsigned i=0;i<platformCounts[state.level];++i){
+        const auto& a=state.platforms[i];
+        const auto& d=platformDefs[state.level][i];
+        if(a.active)for(int offset=0;offset<d.width;offset+=16)
+            tileImages.putSprite(a.x+offset-c.x,a.y-c.y,0,d.tile);
+    }`);
+ f['README.md']+='\nMoving platforms: one-way top contact, carry, ping-pong, optional trigger variable and on/off ticks. Fixed maximum 8 per level. Route must remain clear of static tiles and other routes. No crushing or side collision.\n';
+}
 function files(p){
  const d=E.diagnose(p);if(!d.ok)throw Error(d.issues.join('; '));const c=E.config(p),runtime=R.config(p).enabled?R.plan(p,S,E):null;if(runtime&&!runtime.ok)throw Error(runtime.issues.join('; '));if(V.rules(p).length&&c.code)throw Error('Визуальные правила требуют стандартный C++ шаблон');const q={...p,romName:'',romBase64:null,entries:[],labels:{}};delete q.analysis;delete q.logic;
  const names=['Coin','Enemy','Hazard','Trigger'];
@@ -693,6 +757,7 @@ uint8_t playerFrame(const State& s){
 uint8_t frameAt(uint8_t base`);
   f['PlatformGame.ino']=f['PlatformGame.ino'].replace('frameAt(PLAYER_SPRITE,PLAYER_FRAMES,state.tick,state.moving)','playerFrame(state)');
  }
+ if(p.levels.some((_,i)=>E.level(p,i).platforms?.length))platformExport(f,p);
  if(Music?.hasMusic(p))musicExport(f,p);
  // All structural substitutions are complete. Preserve custom C++ verbatim.
  for(const name of ['PlatformGame.ino','game_engine.h','game_config.h','platform_config.h','runtime_levels.cpp','game_engine.cpp'])

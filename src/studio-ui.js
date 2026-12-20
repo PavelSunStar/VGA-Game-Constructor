@@ -135,10 +135,17 @@ const typeNames={coin:'Жетон',enemy:'Патруль',hazard:'Опаснос
 function engineCfg(){return p.platformer||(p.platformer=E.config(p));}
 function engineScene(){const c=engineCfg();return c.levels[engineLevel]||(c.levels[engineLevel]=E.level(p,engineLevel));}
 function engineStop(clear=false){if(clear)engineGUI=null;engineRunning=false;if(engineRAF&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(engineRAF);engineRAF=0;engineKeys.clear();engineJumpQueued=engineFireQueued=false;engineLast=engineAcc=0;if(clear){engineState=null;engineLog=[];}if(active==='engine')stopAudio();}
+let enginePlatform=0;
 function engineDrawMap(){
  const l=p.levels[engineLevel],q=E.level(p,engineLevel),c=$('engineMap'),cell=Math.max(1,Math.min(16,Math.floor(960/Math.max(l.w,l.h))));c.width=l.w*cell;c.height=l.h*cell;const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
  for(let y=0;y<l.h;y++)for(let x=0;x<l.w;x++){const k=y*l.w+x;ctx.drawImage(engineTiles[l.map[k]],x*cell,y*cell,cell,cell);if(l.col[k]){ctx.fillStyle='#fb6b6b55';ctx.fillRect(x*cell,y*cell,cell,cell);}}
  for(const [x,y,color] of [[q.sx,q.sy,'#7fe5c2'],[q.gx,q.gy,'#ffcd72']]){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(x*cell+1,y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));}
+ for(const [i,d] of (q.platforms||[]).entries()){
+  const scale=cell/16;
+  ctx.strokeStyle=i===enginePlatform?'#fff':'#78e6ff';
+  ctx.strokeRect(Math.min(d.x,d.toX)*scale,Math.min(d.y,d.toY)*scale,(Math.abs(d.x-d.toX)+d.width)*scale,(Math.abs(d.y-d.toY)+16)*scale);
+  for(let offset=0;offset<d.width;offset+=16)ctx.drawImage(engineTiles[d.tile],(d.x+offset)*scale,d.y*scale,cell,cell);
+ }
  q.objects.forEach((o,i)=>{const a=engineSprites[o.sprite];ctx.drawImage(a,o.x*cell+1,o.y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));ctx.strokeStyle=i===engineObject?'#fff':o.type==='enemy'||o.type==='hazard'?'#ff8e76':'#a4d4ff';ctx.lineWidth=1;ctx.strokeRect(o.x*cell+1,o.y*cell+1,Math.max(1,cell-2),Math.max(1,cell-2));});
 }
 // Один браузерный квадратный голос; выбор частоты совпадает с C++.
@@ -195,6 +202,10 @@ function engineDraw(){
  const cine=s?E.cutscenes.frame(p,s):null;$('engineCutscene').hidden=!cine;txt('engineCutscene',cine?'CUTSCENE · '+cine.time+' ticks · '+cine.caption:'');engineQuestDraw(s);txt('engineInventoryHud',s?.progress?p.inventory.items.filter(t=>s.progress.qty[t.id]).map(t=>t.name+' ×'+s.progress.qty[t.id]+(t.id===s.progress.equipped?' [E]':'')).join(' · ')+' | DMG '+E.inventory.damage(p,s)+' | CP '+(s.saved.level+1)+':'+s.saved.x+','+s.saved.y:'');if(!s){txt('engineHud','Начните игру или выполните один тик.');txt('engineEvents','');txt('engineRuleState','');return;}
  const l=p.levels[s.level],q=E.level(p,s.level),c=E.config(p),cam=cine?.camera||E.camera(p,s);
  for(let y=Math.floor(cam.y/16);y<Math.min(l.h,Math.ceil((cam.y+E.H)/16));y++)for(let x=Math.floor(cam.x/16);x<Math.min(l.w,Math.ceil((cam.x+E.W)/16));x++)ctx.drawImage(engineTiles[E.tileAt(p,s,x,y)],x*16-cam.x,y*16-cam.y);
+ for(const [i,d] of (q.platforms||[]).entries()){
+  const a=s.platforms[i];
+  if(a.active)for(let offset=0;offset<d.width;offset+=16)ctx.drawImage(engineTiles[d.tile],a.x+offset-cam.x,a.y-cam.y);
+ }
  ctx.lineWidth=2;if(E.world.used(p)){for(const r of E.world.config(p).portals)if(r.from===s.level){ctx.strokeStyle=p.palette[E.world.allowed(s,r)?2:8];ctx.strokeRect(r.x*16-cam.x+1,r.y*16-cam.y+1,13,13);}}else{ctx.strokeStyle=p.palette[(s.remaining||!s.gate)?8:2];ctx.strokeRect(q.gx*16-cam.x+1,q.gy*16-cam.y+1,13,13);}
  const draw=(x,y,id)=>{const im=p.sprites[id],a=engineSprites[id];ctx.drawImage(a,x-cam.x+Math.trunc((12-im.w)/2),y-cam.y+Math.trunc((14-im.h)/2));};
  q.objects.forEach((o,i)=>{const a=s.objects[i];if(E.objectEngine.active(a))draw(a.x,a.y,E.objectEngine.frame(o,a,s,c.animTicks));});
@@ -237,6 +248,16 @@ function engineRender(){
  for(const [id,k] of [['engineFrames','frames'],['engineAnimTicks','animTicks'],['engineLives','lives'],['engineSpeed','speed'],['engineJumpSpeed','jump'],['engineGravity','gravity'],['engineFall','maxFall']])$(id).value=String(c[k]);
  for(const [id,k] of [['engineJumpSound','jumpSound'],['engineHurtSound','hurtSound'],['engineGoalSound','goalSound']])options(id,sounds,c[k]);
  for(const [id,k] of [['engineSX','sx'],['engineSY','sy'],['engineGX','gx'],['engineGY','gy']])$(id).value=String(q[k]);
+ if($('enginePlatformSelect')){
+  const list=q.platforms||[];
+  enginePlatform=Math.max(0,Math.min(enginePlatform,list.length-1));
+  options('enginePlatformSelect',list.length?list.map((d,i)=>[i,'#'+(i+1)+' · '+d.x+','+d.y+' → '+d.toX+','+d.toY]):[[-1,'Нет платформ']],list.length?enginePlatform:-1);
+  const a=list[enginePlatform]||{x:0,y:0,toX:0,toY:0,width:16,speed:1,tile:0,triggerVar:-1,onTicks:120,offTicks:0};
+  options('enginePlatformTile',p.tiles.map((_,i)=>[i,'#'+i]),a.tile);
+  for(const [id,key] of platformFields)$('enginePlatform'+id).value=String(a[key]);
+  $('enginePlatformAdd').disabled=list.length>=8;
+  $('enginePlatformApply').disabled=$('enginePlatformDelete').disabled=!list.length;
+ }
  const valid=q.objects.length>0;engineObject=Math.max(0,Math.min(engineObject,q.objects.length-1));
  options('engineObject',valid?q.objects.map((o,i)=>[i,(i+1)+' · '+typeNames[o.type]+' ('+o.x+', '+o.y+')']):[[-1,'Нет объектов']],valid?engineObject:-1);
  const o=q.objects[engineObject]||{type:'coin',x:q.sx,y:q.sy,sprite:0,frames:1,required:false,range:0,speed:1,sound:-1};
@@ -266,6 +287,47 @@ if($('robotMusicDemo'))click('robotMusicDemo',async()=>{
  const button=$('robotMusicDemo');button.disabled=true;
  try{const response=await fetch('examples/robot-explorer-music.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
 });
+const platformFields=[['X','x'],['Y','y'],['ToX','toX'],['ToY','toY'],['Width','width'],['Speed','speed'],['Tile','tile'],['Trigger','triggerVar'],['On','onTicks'],['Off','offTicks']];
+if($('robotPlatformsDemo'))click('robotPlatformsDemo',async()=>{
+ if(!confirm('Открыть испытательную станцию платформ? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotPlatformsDemo');button.disabled=true;
+ try{
+  const response=await fetch('examples/robot-platform-room.nesvga.json');
+  if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);
+  const data=S.load(await response.text());
+  if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');
+  reset(data);show('engine');
+ }finally{button.disabled=false;}
+});
+function updatePlatforms(list){
+ const q=engineScene(),old=q.platforms;
+ q.platforms=list;
+ try{
+  const d=E.diagnose(p);
+  if(!d.ok)throw Error(d.issues.join('; '));
+ }catch(e){if(old===undefined)delete q.platforms;else q.platforms=old;throw e;}
+ engineChange();
+}
+if($('enginePlatformSelect')){
+ change('enginePlatformSelect',()=>{enginePlatform=Number($('enginePlatformSelect').value);engineChange();});
+ click('enginePlatformAdd',()=>{
+  const q=engineScene(),l=p.levels[engineLevel],list=q.platforms||[];
+  if(list.length>=8)throw Error('Лимит 8 платформ');
+  for(let y=16;y<l.h*16-16;y+=16)for(let x=0;x<l.w*16-16;x+=16){
+   const a={x,y,toX:x+16,toY:y,width:16,speed:1,tile:0,triggerVar:-1,onTicks:120,offTicks:0};
+   if(E.solid(l,x,y,32,16)||list.some(b=>x<Math.max(b.x,b.toX)+b.width&&x+32>Math.min(b.x,b.toX)&&y<Math.max(b.y,b.toY)+16&&y+16>Math.min(b.y,b.toY)))continue;
+   enginePlatform=list.length;updatePlatforms([...list,a]);return;
+  }
+  throw Error('Нет свободного места для маршрута');
+ });
+ click('enginePlatformDelete',()=>updatePlatforms((engineScene().platforms||[]).filter((_,i)=>i!==enginePlatform)));
+ click('enginePlatformApply',()=>{
+  const list=[...(engineScene().platforms||[])];
+  if(!list[enginePlatform])return;
+  list[enginePlatform]=Object.fromEntries(platformFields.map(([id,key])=>[key,Number($('enginePlatform'+id).value)]));
+  updatePlatforms(list);
+ });
+}
 if($('robotEventsDemo'))click('robotEventsDemo',async()=>{
  if(!confirm('Открыть релейную станцию Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
  const button=$('robotEventsDemo');button.disabled=true;
@@ -300,7 +362,7 @@ click('engineEditMap',()=>{lev=engineLevel;show('levels');});
 change('engineLevel',()=>{engineLevel=Number($('engineLevel').value);engineObject=0;engineChange();});
 change('engineObject',()=>{engineObject=Number($('engineObject').value);engineChange();});
 click('engineApplyPoints',()=>{const q=engineScene(),v={sx:number('engineSX',0,127),sy:number('engineSY',0,127),gx:number('engineGX',0,127),gy:number('engineGY',0,127)};Object.assign(q,v);engineChange();});
-click('engineAutoPoints',()=>{const c=engineCfg(),old=E.level(p,engineLevel).objects;delete c.levels[engineLevel];const q=E.level(p,engineLevel);c.levels[engineLevel]={...q,objects:old};engineChange();});
+click('engineAutoPoints',()=>{const c=engineCfg(),old=E.level(p,engineLevel);delete c.levels[engineLevel];const q=E.level(p,engineLevel);c.levels[engineLevel]={...old,sx:q.sx,sy:q.sy,gx:q.gx,gy:q.gy};engineChange();});
 $('engineMap').onclick=guard(e=>{const l=p.levels[engineLevel],[x,y]=xy($('engineMap'),e,l.w,l.h);if(x<0||x>=l.w||y<0||y>=l.h)return;const q=engineScene(),before=structuredClone(q),mode=$('enginePlace').value;if(mode==='goal'){q.gx=x;q.gy=y;}else if(mode==='object'){const o=q.objects[engineObject];if(!o)throw Error('Сначала добавьте объект');o.x=x;o.y=y;}else{q.sx=x;q.sy=y;}try{S.validate(p);}catch(e){engineCfg().levels[engineLevel]=before;throw e;}engineChange();});
 click('engineAdd',()=>{const q=engineScene();if(q.objects.length>=E.MAX_OBJECTS)throw Error('Лимит 64 объекта');q.objects.push({type:'coin',x:q.sx,y:q.sy,sprite:0,frames:1,required:false,range:1,speed:1,sound:-1});engineObject=q.objects.length-1;engineChange();});
 click('engineDelete',()=>{const rs=V.rules(p),next=V.deleteObject(rs,engineLevel,engineObject);const bc=p.behaviorCompare,bn=bc?window.NESBehaviorSchema.deleteObject(bc,engineLevel,engineObject):null;const ac=p.actionEngine,an=ac?E.actionEngine.deleteObject(ac,engineLevel,engineObject):null;const ec=p.entitySystem,en=ec?E.entitySystem.deleteObject(ec,engineLevel,engineObject):null;const uc=p.eventSystem,un=uc?E.eventSystem.deleteObject(uc,engineLevel,engineObject):null;const ic=p.inventory,inext=ic?E.inventory.deleteObject(ic,engineLevel,engineObject):null;if((next.length<rs.length||(bc&&bn.mappings.length<bc.mappings.length)||(ac&&(an.bindings.length<ac.bindings.length||an.dormant.length<ac.dormant.length||an.actions.length<ac.actions.length))||(ec&&en.bindings.length<ec.bindings.length)||(uc&&un.rules.length<uc.rules.length)||(ic&&(inext.pickups.length<ic.pickups.length||inext.checkpoints.length<ic.checkpoints.length)))&&!confirm('Удалить объект и связанные правила / RAM-сопоставления / FSM-действия / тип / предмет / checkpoint?'))return;engineScene().objects.splice(engineObject,1);if(ac)p.actionEngine=an;if(ec)p.entitySystem=en;if(uc)p.eventSystem=un;if(ic)p.inventory=inext;if(bc)p.behaviorCompare=bn;if(rs.length)engineCfg().rules=next;engineChange();});

@@ -7,14 +7,15 @@ const examples = {
     '--collision-room': 'robot-collision-room',
     '--animation': 'robot-explorer-animation',
     '--music': 'robot-explorer-music',
-    '--events': 'robot-event-room'
+    '--events': 'robot-event-room',
+    '--platforms': 'robot-platform-room'
 };
 const name = examples[process.argv[3]] || 'robot-explorer';
 const project = require('../examples/' + name + '.nesvga.json');
 const exporter = require('../src/platformer-export.js');
 
 if (!process.argv[2]) {
-    throw new Error('Usage: node tools/export-robot.cjs <output-directory> [--collision-room|--animation|--guard-room|--music|--events]');
+    throw new Error('Usage: node tools/export-robot.cjs <output-directory> [--collision-room|--animation|--guard-room|--music|--events|--platforms]');
 }
 
 const output = path.resolve(process.argv[2]);

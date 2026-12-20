@@ -22,9 +22,41 @@ function points(l){
 }
 function config(p){return p.platformer||{version:1,sprite:0,frames:1,animTicks:8,speed:3,jump:10,gravity:1,maxFall:8,lives:3,jumpSound:-1,hurtSound:-1,goalSound:0,levels:{},code:''};}
 function level(p,i){return config(p).levels[i]||points(p.levels[i]);}
+// A platform is a one-way surface. Its body does not block upward jumps.
+function platformSupport(q,s,x=s.x,y=s.y){
+ return (q.platforms||[]).some((d,i)=>{
+  const a=s.platforms[i];
+  return a.active&&y+PH===a.y&&x<a.x+d.width&&x+PW>a.x;
+ });
+}
+function routeCoordinate(origin,target,current,direction,speed){
+ const end=direction>0?target:origin;
+ const next=current+Math.sign(end-current)*Math.min(speed,Math.abs(end-current));
+ return next;
+}
+function advancePlatforms(q,s,l){
+ for(const [i,d] of (q.platforms||[]).entries()){
+  const a=s.platforms[i];
+  const active=!d.offTicks||(s.sceneTick-1)%(d.onTicks+d.offTicks)<d.onTicks;
+  const rider=a.active&&active&&s.y+PH===a.y&&s.x<a.x+d.width&&s.x+PW>a.x;
+  a.active=active;
+  if(d.triggerVar>=0&&!s.vars[d.triggerVar])continue;
+  const x=routeCoordinate(d.x,d.toX,a.x,a.dir,d.speed);
+  const y=routeCoordinate(d.y,d.toY,a.y,a.dir,d.speed);
+  const dx=x-a.x,dy=y-a.y;
+  // Do not crush the rider against a static ceiling or wall.
+  if(rider&&solid(l,s.x+dx,s.y+dy))continue;
+  if(rider){s.x+=dx;s.y+=dy;s.vy=0;}
+  a.x=x;a.y=y;
+  if(x===(a.dir>0?d.toX:d.x)&&y===(a.dir>0?d.toY:d.y))a.dir=-a.dir;
+ }
+}
 function diagnose(p){
  S.validate(p);const c=config(p),issues=[],warnings=[];
  if(Gui?.used(p)&&c.code)issues.push("GUI требует стандартный C++ шаблон");
+ const hasPlatforms=p.levels.some((_,i)=>level(p,i).platforms?.length);
+ if(hasPlatforms&&(c.code||p.runtimeLoader?.enabled||O.used(p)||J.used(p)||G.used(p)||Q.used(p)||I.used(p)||World.used(p)||N.used(p)||Cut.used(p)))
+  issues.push('Движущиеся платформы пока требуют стандартную физику без Runtime Loader, Entity, Event, Inventory, World, NPC и Cutscene');
  const sprite=(i,n,label)=>{if(i+n>p.sprites.length){issues.push(label+': кадры вне коллекции');return;}for(let j=i;j<i+n;j++)if(p.sprites[j].w>16||p.sprites[j].h>16)issues.push(label+': кадр #'+j+' больше 16×16');};
  sprite(c.sprite,c.frames,'Игрок');
  if(c.playerAnimation){for(const pose of ['idle','walk','jump','fall','hurt'])sprite(c.playerAnimation[pose].sprite,c.playerAnimation[pose].frames,'Игрок: '+pose);if(c.code)issues.push('Анимация состояний требует стандартный C++ шаблон');}
@@ -35,14 +67,27 @@ function diagnose(p){
   if(!freeCell(l,q.sx,q.sy))issues.push(tag+'старт вне карты или внутри стены');
   if(!freeCell(l,q.gx,q.gy))issues.push(tag+'выход вне карты или внутри стены');
   if(q.sx===q.gx&&q.sy===q.gy)issues.push(tag+'старт совпадает с выходом');
-  if(q.sy===l.h-1||!l.col[(q.sy+1)*l.w+q.sx])warnings.push(tag+'под стартом нет опоры');
+  if((q.sy===l.h-1||!l.col[(q.sy+1)*l.w+q.sx])&&!(q.platforms||[]).some(a=>a.y===q.sy*16+16&&q.sx*16+2<a.x+a.width&&q.sx*16+14>a.x))warnings.push(tag+'под стартом нет опоры');
+  const paths=[];
+  for(const [k,a] of (q.platforms||[]).entries()){
+   const x=Math.min(a.x,a.toX),y=Math.min(a.y,a.toY);
+   const w=Math.abs(a.toX-a.x)+a.width,h=Math.abs(a.toY-a.y)+16;
+   if(solid(l,x,y,w,h))issues.push(tag+'платформа '+(k+1)+': маршрут пересекает стену');
+   if(paths.some(b=>x<b.x+b.w&&x+w>b.x&&y<b.y+b.h&&y+h>b.y))issues.push(tag+'маршруты платформ пересекаются');
+   paths.push({x,y,w,h});
+  }
   q.objects.forEach((o,k)=>{let label=tag+'объект '+(k+1);if(!freeCell(l,o.x,o.y))issues.push(label+' вне карты или внутри стены');sprite(o.sprite,o.frames,label);if(o.behavior)for(const k of O.poses)sprite(o.behavior[k].sprite,o.behavior[k].frames,label+' '+k);if(o.type==='enemy'&&!solid(l,o.x*16+2,o.y*16+3,12,14))warnings.push(label+' (патруль) без опоры');});
  }
  return {ok:!issues.length,issues,warnings,objects:p.levels.reduce((n,_,i)=>n+level(p,i).objects.length,0),mapBytes:Math.max(...p.levels.map(l=>l.map.length)),pixelBytes:p.sprites.reduce((n,im)=>n+im.p.length,0)+p.tiles.length*256};
 }
 function resetLevel(p,s,i){
  const q=level(p,i),pos=position(q.sx,q.sy);
- s.level=i;Cut.reset(p,s,i);N.clear(p,s);Q.reset(p,s);const collide=collider(p,s);s.x=pos.x;s.y=pos.y;s.vy=0;s.grounded=collide(p.levels[i],s.x,s.y+1);s.moving=false;s.objects=q.objects.map(o=>O.init(o,p.levels[i],collide));V.reset(s);s.remaining=q.objects.filter(o=>o.required&&(o.type==='coin'||o.type==='trigger')).length;O.refresh(q,s,camera(p,s),W,H);J.reset(p,q,s);G.reset(p,q,s);I.apply(p,q,s);
+ s.level=i;Cut.reset(p,s,i);N.clear(p,s);Q.reset(p,s);const collide=collider(p,s);s.x=pos.x;s.y=pos.y;s.vy=0;s.grounded=collide(p.levels[i],s.x,s.y+1);s.moving=false;s.objects=q.objects.map(o=>O.init(o,p.levels[i],collide));V.reset(s);
+ if(q.platforms?.length){
+  s.platforms=q.platforms.map(d=>({x:d.x,y:d.y,dir:1,active:true}));
+  s.grounded=s.grounded||platformSupport(q,s);
+ }else if(s.platforms)delete s.platforms;
+ s.remaining=q.objects.filter(o=>o.required&&(o.type==='coin'||o.type==='trigger')).length;O.refresh(q,s,camera(p,s),W,H);J.reset(p,q,s);G.reset(p,q,s);I.apply(p,q,s);
 }
 function start(p,i=World.used(p)?World.config(p).start:0){if(!int(i,0,p.levels.length-1))throw Error('Invalid scene index');const s={level:0,x:0,y:0,vy:0,grounded:false,moving:false,tick:0,score:0,checkpoint:0,lives:config(p).lives,remaining:0,won:false,over:false,objects:[]};if(config(p).playerAnimation)s.hurtUntil=0;I.init(p,s);resetLevel(p,s,i);if(I.used(p)){const q=level(p,i);I.capture(p,s,q.sx,q.sy);}return s;}
 function restoreProgress(p,s,snap,keepLives=false){I.restoreFields(s,snap,keepLives);resetLevel(p,s,snap.level);I.restoreLocals(s,snap);if(Cut.used(p)&&snap.sceneTick)s.cutTime=-1;const l=p.levels[s.level],q=level(p,s.level);s.grounded=collider(p,s)(l,s.x,s.y+1);O.refresh(q,s,camera(p,s),W,H);return s;}
@@ -61,15 +106,16 @@ function step(p,s,input={}){
  s.tick++;if(s.invulnerability)s.invulnerability--;
  if(!s.sceneTick){V.run(p,q,s,e,'enter');Q.run(p,q,s,e,'enter');}s.sceneTick++;
  V.run(p,q,s,e,'tick');Q.run(p,q,s,e,'timer');
+ advancePlatforms(q,s,l);
  const dx=(Number(!!input.right)-Number(!!input.left))*c.speed;s.moving=false;if(dx)s.facing=Math.sign(dx);
  if(input.fire)V.run(p,q,s,e,'fire');
  for(let i=0;i<Math.abs(dx);i++){let x=s.x+Math.sign(dx);I.tryUnlock(p,s,x,s.y,e);if(collide(l,x,s.y))break;s.x=x;s.moving=true;}
- s.grounded=collide(l,s.x,s.y+1);
+ s.grounded=collide(l,s.x,s.y+1)||platformSupport(q,s);
  if(input.jump&&s.grounded){s.vy=-c.jump;s.grounded=false;emit(EVENTS.jump,c.jumpSound);V.run(p,q,s,e,'jump');}
  s.vy=Math.min(c.maxFall,s.vy+c.gravity);
  const dy=s.vy;
- for(let i=0;i<Math.abs(dy);i++){const y=s.y+Math.sign(dy);I.tryUnlock(p,s,s.x,y,e);if(collide(l,s.x,y)){s.vy=0;break;}s.y=y;}
- s.grounded=collide(l,s.x,s.y+1);
+ for(let i=0;i<Math.abs(dy);i++){const y=s.y+Math.sign(dy);I.tryUnlock(p,s,s.x,y,e);if(collide(l,s.x,y)||(dy>0&&platformSupport(q,s))){s.vy=0;break;}s.y=y;}
+ s.grounded=collide(l,s.x,s.y+1)||platformSupport(q,s);
  if(s.y>=l.h*16){hurt(1,true);return e;}
  O.refresh(q,s,camera(p,s),W,H);
  for(let i=0;i<q.objects.length;i++){const o=q.objects[i],a=s.objects[i];if(O.active(a)&&Math.abs(s.x-a.x)<=48&&Math.abs(s.y-a.y)<=48)V.run(p,q,s,e,'near',i);
@@ -156,5 +202,5 @@ function objectDemo(){
  const e=p.platformer.levels[1].objects[1];e.behavior=b(e,'chase',{activation:'camera',margin:32});
  return data;
 }
-return {gui:Gui,cutscenes:Cut,npc:N,world:World,inventory:I,loadProgress,restoreProgress,eventSystem:Q,tileAt,objectDemo,objectEngine:O,actionEngine:J,entitySystem:G,visualDemo,W,H,TILE,PW,PH,MAX_OBJECTS,TYPES,EVENTS,solid,freeCell,config,level,diagnose,start,step,camera,frame,playerPose,playerFrame,demo};
+return {gui:Gui,cutscenes:Cut,npc:N,world:World,inventory:I,loadProgress,restoreProgress,eventSystem:Q,tileAt,objectDemo,objectEngine:O,actionEngine:J,entitySystem:G,visualDemo,W,H,TILE,PW,PH,MAX_OBJECTS,TYPES,EVENTS,routeCoordinate,solid,freeCell,config,level,diagnose,start,step,camera,frame,playerPose,playerFrame,demo};
 });

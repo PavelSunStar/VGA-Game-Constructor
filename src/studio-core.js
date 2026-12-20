@@ -46,6 +46,18 @@ function validate(p){
     }
     for(const [k,q] of Object.entries(c.levels)){
       check(/^(0|[1-9][0-9]?)$/.test(k)&&int(Number(k),0,p.levels.length-1)&&q&&['sx','sy','gx','gy'].every(v=>int(q[v],0,127))&&array(q.objects,0,64),'Invalid platformer level');
+      if(q.platforms!==undefined){
+        const l=p.levels[Number(k)];
+        check(array(q.platforms,0,8),'Moving platforms: max 8 per level');
+        for(const a of q.platforms){
+          check(a&&int(a.width,16,64)&&a.width%16===0&&
+            [a.x,a.toX].every(v=>int(v,0,l.w*16-a.width))&&
+            [a.y,a.toY].every(v=>int(v,0,l.h*16-16))&&
+            (a.x===a.toX||a.y===a.toY)&&int(a.speed,1,3)&&
+            int(a.tile,0,p.tiles.length-1)&&int(a.triggerVar,-1,7)&&
+            int(a.onTicks,1,600)&&int(a.offTicks,0,600),'Invalid moving platform');
+        }
+      }
       if(q.musicTrack!==undefined)check(track(q.musicTrack),'Invalid level music track');
       for(const o of q.objects){check(o&&['coin','enemy','hazard','trigger'].includes(o.type)&&int(o.x,0,127)&&int(o.y,0,127)&&frames(o.sprite,o.frames)&&typeof o.required==='boolean'&&int(o.range,0,8)&&int(o.speed,1,3)&&track(o.sound),'Invalid platformer object');if(o.behavior!==undefined)O.validate(o.behavior,o,p);}
     }
