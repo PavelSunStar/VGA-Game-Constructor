@@ -60,4 +60,37 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+      - run: node VGA-Game-Constructor/tests/robot-jump-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/ecosystem-browser.test.cjs
+  esp32-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: VGA-Game-Constructor
+      - uses: actions/checkout@v4
+        with:
+          repository: PavelSunStar/VGA-NES-Studio
+          path: VGA-NES-Studio
+      - uses: actions/checkout@v4
+        with:
+          repository: PavelSunStar/VGA_esp32s3
+          ref: 89a03572095aea68f9d5ff27d3d16d83ddaaf8bc
+          path: VGA_esp32s3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: '1.3.1'
+      - name: Install ESP32 core
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.5 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - name: Compile the book Serial example
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_jump
+      - name: Generate the native game
+        run: node VGA-Game-Constructor/tools/export-robot.cjs build
+      - name: Compile the full native game
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" build/PlatformGame

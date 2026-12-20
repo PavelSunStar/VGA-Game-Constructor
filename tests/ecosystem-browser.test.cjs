@@ -56,6 +56,22 @@ const server=http.createServer((req,res)=>{
   await paintPage.evaluate(()=>document.getElementById('buildDialog').close());
   const book=await context.newPage();book.on('pageerror',e=>errors.push('book: '+e.message));await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html');
   await book.waitForFunction(()=>document.querySelector('pre[data-vga-code]')?.closest('.vce-editor'));
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-jump-lab');
+  await book.locator('#robotJumpStep').click();
+  assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 1 · y: -11/);
+  assert.equal(await book.locator('#robotJumpSprite > div').count(), 1);
+  await book.locator('#robotGravity').fill('2');
+  assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 0/);
+  await book.locator('#robotJumpStep').click();
+  assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 1 · y: -10/);
+  await book.locator('#robotJumpRun').click();
+  await book.locator('#robotJumpPause').click();
+  assert.equal(await book.locator('#robotJumpRun').isEnabled(), true);
+  await book.locator('#robotJumpReset').click();
+  assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 0/);
+  await book.locator('#robotGravity').fill('1');
+  for(let i=0;i<24;i++) await book.locator('#robotJumpStep').click();
+  assert.match(await book.locator('#robotJumpState').textContent(), /Тик: 24 · y: 0.*66 px · на земле/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
