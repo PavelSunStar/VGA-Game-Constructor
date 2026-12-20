@@ -351,9 +351,11 @@ function entitySketch(s){
         }
         const int bx=a.x-c.x,by=a.y-c.y-5;
         if(maximum>1&&q.objects[i].type==Enemy&&bx>=0&&bx+11<SCREEN_W&&by>=0&&by+2<SCREEN_H){
-            vga.fillRect(bx,by,bx+11,by+2,8);
             const int fill=12*unsigned(a.hp)/maximum;
-            if(fill)vga.fillRect(bx,by,bx+fill-1,by+2,2);
+            for(int row=0;row<3;++row){
+                vga.rect(bx,by+row,bx+11,by+row,8);
+                if(fill)vga.rect(bx,by+row,bx+fill-1,by+row,2);
+            }
         }`);
 }
 function eventSource(s,p){
