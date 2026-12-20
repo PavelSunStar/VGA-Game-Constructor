@@ -167,7 +167,7 @@ function engineDraw(){
  ctx.fillStyle=p.palette[2];for(const b of s.pulses)if(b.ttl)ctx.fillRect(b.x-cam.x,b.y-cam.y,4,4);
  ctx.fillStyle=p.palette[8];for(const b of s.hostileShots||[])if(b.ttl)ctx.fillRect(b.x-cam.x,b.y-cam.y,4,4);
  if(E.npc.used(p))for(const n of E.npc.config(p).npcs)if(n.level===s.level)draw(n.x*16+2,n.y*16+2,n.sprite);
- draw(s.x,s.y,E.frame(c.sprite,c.frames,s.tick,c.animTicks,s.moving));
+ draw(s.x,s.y,E.playerFrame(p,s));
  if(cine?.actor)draw(cine.actor.x,cine.actor.y,cine.actor.sprite);
  if(E.gui?.used(p))E.gui.drawHUD(ctx,p,s);
  if(cine?.caption){ctx.fillStyle='#101923';ctx.fillRect(0,184,320,56);ctx.fillStyle='#e7ecff';ctx.font='8px monospace';for(let i=0;i<cine.caption.length;i+=36)ctx.fillText(cine.caption.slice(i,i+36),4,198+i/36*12);}
@@ -191,6 +191,14 @@ function engineRender(){
  const c=E.config(p),d=E.diagnose(p);engineLevel=Math.min(engineLevel,p.levels.length-1);const q=E.level(p,engineLevel),l=p.levels[engineLevel];
  const sprites=p.sprites.map((a,i)=>[i,'#'+i+' · '+a.w+'×'+a.h]),sounds=[[-1,'Без звука'],...p.tracks.map((a,i)=>[i,a.name])];
  options('engineLevel',p.levels.map((a,i)=>[i,a.name]),engineLevel);options('engineHero',sprites,c.sprite);
+ if($('enginePoseEnable')){
+  $('enginePoseEnable').checked=!!c.playerAnimation;
+  for(const key of ['idle','walk','jump','fall','hurt']){
+   const a=c.playerAnimation?.[key]||{sprite:c.sprite,frames:key==='walk'?c.frames:1};
+   options('enginePose_'+key,sprites,a.sprite);$('enginePoseCount_'+key).value=String(a.frames);
+  }
+  $('enginePoseHurtTicks').value=String(c.playerAnimation?.hurtTicks||12);
+ }
  for(const [id,k] of [['engineFrames','frames'],['engineAnimTicks','animTicks'],['engineLives','lives'],['engineSpeed','speed'],['engineJumpSpeed','jump'],['engineGravity','gravity'],['engineFall','maxFall']])$(id).value=String(c[k]);
  for(const [id,k] of [['engineJumpSound','jumpSound'],['engineHurtSound','hurtSound'],['engineGoalSound','goalSound']])options(id,sounds,c[k]);
  for(const [id,k] of [['engineSX','sx'],['engineSY','sy'],['engineGX','gx'],['engineGY','gy']])$(id).value=String(q[k]);
@@ -208,6 +216,23 @@ function engineRender(){
  $('engineCode').value=c.code||X.CPP;engineTiles=p.tiles.map(im=>nativeTileCanvas(im));engineSprites=p.sprites.map(im=>nativeTileCanvas(im,true));engineDrawMap();engineDraw();renderInspector();
 }
 function engineChange(){engineStop(true);engineRender();}
+if($('robotAnimDemo'))click('robotAnimDemo',async()=>{
+ if(!confirm('Открыть анимированного Робота-исследователя? Несохранённые изменения будут потеряны.'))return;
+ const button=$('robotAnimDemo');button.disabled=true;
+ try{const response=await fetch('examples/robot-explorer-animation.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}
+});
+if($('enginePoseApply'))click('enginePoseApply',()=>{
+ const c=engineCfg(),old=c.playerAnimation;
+ if(!$('enginePoseEnable').checked){delete c.playerAnimation;engineChange();return;}
+ const a={hurtTicks:number('enginePoseHurtTicks',1,60)};
+ for(const key of ['idle','walk','jump','fall','hurt']){
+  const sprite=Number($('enginePose_'+key).value);
+  a[key]={sprite,frames:engineFrameRange('enginePoseCount_'+key,sprite)};
+ }
+ c.playerAnimation=a;
+ try{const d=E.diagnose(p);if(!d.ok)throw Error(d.issues.join('; '));}catch(e){if(old)c.playerAnimation=old;else delete c.playerAnimation;throw e;}
+ engineChange();
+});
 click('robotDemo',async()=>{if(!confirm('Открыть учебную игру Робот-исследователь? Несохранённые изменения будут потеряны.'))return;const button=$('robotDemo');button.disabled=true;try{const response=await fetch('examples/robot-explorer.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}});
 click('engineDemo',()=>{if(confirm('Открыть оригинальную платформенную игру? Несохранённые изменения будут потеряны.')){reset(E.demo());show('engine');}});
 click('engineBehaviors',()=>show('objects'));

@@ -40,6 +40,10 @@ function validate(p){
   if(p.platformer!==undefined){
     const c=p.platformer,track=v=>int(v,-1,p.tracks.length-1),frames=(v,n)=>int(v,0,p.sprites.length-1)&&int(n,1,8)&&v+n<=p.sprites.length;
     check(c&&c.version===1&&frames(c.sprite,c.frames)&&int(c.animTicks,1,60)&&int(c.speed,1,6)&&int(c.jump,4,16)&&int(c.gravity,1,3)&&int(c.maxFall,3,16)&&int(c.lives,1,9)&&['jumpSound','hurtSound','goalSound'].every(k=>track(c[k]))&&typeof c.code==='string'&&c.code.length<=65536&&c.levels&&typeof c.levels==='object'&&!Array.isArray(c.levels)&&Object.keys(c.levels).length<=64,'Invalid platformer config');
+    if(c.playerAnimation!==undefined){
+      const a=c.playerAnimation;
+      check(a&&int(a.hurtTicks,1,60)&&['idle','walk','jump','fall','hurt'].every(k=>a[k]&&frames(a[k].sprite,a[k].frames)),'Invalid player animation');
+    }
     for(const [k,q] of Object.entries(c.levels)){
       check(/^(0|[1-9][0-9]?)$/.test(k)&&int(Number(k),0,p.levels.length-1)&&q&&['sx','sy','gx','gy'].every(v=>int(q[v],0,127))&&array(q.objects,0,64),'Invalid platformer level');
       for(const o of q.objects){check(o&&['coin','enemy','hazard','trigger'].includes(o.type)&&int(o.x,0,127)&&int(o.y,0,127)&&frames(o.sprite,o.frames)&&typeof o.required==='boolean'&&int(o.range,0,8)&&int(o.speed,1,3)&&track(o.sound),'Invalid platformer object');if(o.behavior!==undefined)O.validate(o.behavior,o,p);}

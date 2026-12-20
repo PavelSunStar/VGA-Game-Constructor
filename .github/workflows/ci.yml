@@ -33,6 +33,7 @@ jobs:
       - run: node tests/object-engine.test.cjs
       - run: node tests/platformer.test.cjs
       - run: node tests/robot-explorer.test.cjs
+      - run: node tests/robot-animation.test.cjs
       - run: node tests/cpp-format.test.cjs
       - run: node tests/runtime-loader-ui.test.mjs
       - run: node tests/runtime-loader.test.cjs
@@ -62,6 +63,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node VGA-Game-Constructor/tests/robot-jump-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/robot-collision-parity.test.cjs
+      - run: node VGA-Game-Constructor/tests/robot-animation-parity.test.cjs
       - run: node VGA-Game-Constructor/tests/ecosystem-browser.test.cjs
   esp32-compile:
     runs-on: ubuntu-latest
@@ -93,6 +95,8 @@ jobs:
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_jump
       - name: Compile the book collision example
         run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_collision
+      - name: Compile the book animation example
+        run: arduino-cli compile --fqbn esp32:esp32:esp32s3 VGA-NES-Studio/examples/robot_animation
       - name: Generate the native game
         run: node VGA-Game-Constructor/tools/export-robot.cjs build
       - name: Compile the full native game
@@ -101,3 +105,7 @@ jobs:
         run: |
           node VGA-Game-Constructor/tools/export-robot.cjs room-build --collision-room
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" room-build/PlatformGame
+      - name: Generate and compile the animated game
+        run: |
+          node VGA-Game-Constructor/tools/export-robot.cjs animation-build --animation
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --library "$PWD/VGA_esp32s3" animation-build/PlatformGame

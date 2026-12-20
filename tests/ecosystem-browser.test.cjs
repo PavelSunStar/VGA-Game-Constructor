@@ -83,6 +83,13 @@ const server=http.createServer((req,res)=>{
   assert.equal(await book.locator('#collisionRobot').evaluate(e=>e.classList.contains('collision-outline')),false);
   await book.locator('#collisionReset').click();
   assert.match(await book.locator('#collisionState').textContent(), /Тик: 0 · x: 18/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-animation-lab');
+  await book.locator('#animState').selectOption('walk');
+  await book.locator('#animPeriod').fill('1');
+  await book.locator('#animStep').click();
+  assert.match(await book.locator('#animInfo').textContent(), /кадр: #6/);
+  await book.locator('#animState').selectOption('hurt');
+  assert.match(await book.locator('#animInfo').textContent(), /кадр: #9.*hurt/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -122,6 +129,18 @@ const server=http.createServer((req,res)=>{
   const roomBundle=await send('paint','game');compareGraphics(room,roomBundle.native);
   assert.deepEqual(roomBundle.documents.game,room);
   await receive('game');
+  const animated=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-explorer-animation.nesvga.json'),'utf8'));
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotAnimDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#enginePoseEnable').checked);
+  assert.equal(await game.locator('#enginePose_walk').inputValue(),'5');
+  await open(paint);
+  await dialog(paint).locator('input[type=file]').setInputFiles(path.join(parent,repos.paint,'examples/robot-explorer-animation.vgalink.json'));
+  await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);
+  await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const animBundle=await send('paint','game');compareGraphics(animated,animBundle.native);
+  assert.deepEqual(animBundle.documents.game,animated);
+  await receive('game',true);
+  assert.equal(await game.locator('#enginePoseEnable').isChecked(),true);
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: all six studio-to-studio directions, IndexedDB, file transfer, exact pixel/maps, original preservation and logic-safe update');
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

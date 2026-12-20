@@ -632,6 +632,19 @@ function files(p){
  }
  if(E.cutscenes.used(p))cutsceneExport(f,p);
  if(E.gui?.used(p))guiExport(f,p);
+ if(c.playerAnimation){
+  const a=c.playerAnimation,keys=['idle','walk','jump','fall','hurt'];
+  f['game_engine.h']=f['game_engine.h'].replace('uint32_t tick,score,checkpoint;','uint32_t tick,score,checkpoint,hurtUntil;').replace('Camera camera(const State& s);','Camera camera(const State& s);\nuint8_t playerFrame(const State& s);');
+  f['game_engine.cpp']=f['game_engine.cpp'].replaceAll('emit(e,Hurt,HURT_SOUND);','emit(e,Hurt,HURT_SOUND);s.hurtUntil=s.tick+'+a.hurtTicks+';').replace('uint8_t frameAt(uint8_t base',`// Выбираем кадр по состоянию игрока. Физика не меняется.
+uint8_t playerFrame(const State& s){
+    static constexpr uint8_t bases[]={${keys.map(k=>a[k].sprite).join(',')}};
+    static constexpr uint8_t counts[]={${keys.map(k=>a[k].frames).join(',')}};
+    const uint8_t pose=s.tick<s.hurtUntil?4:!s.grounded?(s.vy<0?2:3):s.moving?1:0;
+    return frameAt(bases[pose],counts[pose],s.tick);
+}
+uint8_t frameAt(uint8_t base`);
+  f['PlatformGame.ino']=f['PlatformGame.ino'].replace('frameAt(PLAYER_SPRITE,PLAYER_FRAMES,state.tick,state.moving)','playerFrame(state)');
+ }
  // All structural substitutions are complete. Preserve custom C++ verbatim.
  for(const name of ['PlatformGame.ino','game_engine.h','game_config.h','platform_config.h','runtime_levels.cpp','game_engine.cpp'])
   if(f[name]!==undefined&&!(name==='game_engine.cpp'&&c.code))f[name]=Format.format(f[name]);

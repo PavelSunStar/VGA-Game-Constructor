@@ -27,6 +27,7 @@ function diagnose(p){
  if(Gui?.used(p)&&c.code)issues.push("GUI требует стандартный C++ шаблон");
  const sprite=(i,n,label)=>{if(i+n>p.sprites.length){issues.push(label+': кадры вне коллекции');return;}for(let j=i;j<i+n;j++)if(p.sprites[j].w>16||p.sprites[j].h>16)issues.push(label+': кадр #'+j+' больше 16×16');};
  sprite(c.sprite,c.frames,'Игрок');
+ if(c.playerAnimation){for(const pose of ['idle','walk','jump','fall','hurt'])sprite(c.playerAnimation[pose].sprite,c.playerAnimation[pose].frames,'Игрок: '+pose);if(c.code)issues.push('Анимация состояний требует стандартный C++ шаблон');}
  if((O.used(p)||J.used(p)||G.used(p)||Q.used(p))&&c.code)issues.push('Native Object Engine требует стандартный C++ шаблон');
  if(V.rules(p).length&&c.code)warnings.push('Изменённый C++: экспорт визуальных правил требует стандартный шаблон');
  if(!p.sprites[c.sprite].p.some(Boolean))warnings.push('Первый кадр игрока полностью прозрачный');
@@ -43,7 +44,7 @@ function resetLevel(p,s,i){
  const q=level(p,i),pos=position(q.sx,q.sy);
  s.level=i;Cut.reset(p,s,i);N.clear(p,s);Q.reset(p,s);const collide=collider(p,s);s.x=pos.x;s.y=pos.y;s.vy=0;s.grounded=collide(p.levels[i],s.x,s.y+1);s.moving=false;s.objects=q.objects.map(o=>O.init(o,p.levels[i],collide));V.reset(s);s.remaining=q.objects.filter(o=>o.required&&(o.type==='coin'||o.type==='trigger')).length;O.refresh(q,s,camera(p,s),W,H);J.reset(p,q,s);G.reset(p,q,s);I.apply(p,q,s);
 }
-function start(p,i=World.used(p)?World.config(p).start:0){if(!int(i,0,p.levels.length-1))throw Error('Invalid scene index');const s={level:0,x:0,y:0,vy:0,grounded:false,moving:false,tick:0,score:0,checkpoint:0,lives:config(p).lives,remaining:0,won:false,over:false,objects:[]};I.init(p,s);resetLevel(p,s,i);if(I.used(p)){const q=level(p,i);I.capture(p,s,q.sx,q.sy);}return s;}
+function start(p,i=World.used(p)?World.config(p).start:0){if(!int(i,0,p.levels.length-1))throw Error('Invalid scene index');const s={level:0,x:0,y:0,vy:0,grounded:false,moving:false,tick:0,score:0,checkpoint:0,lives:config(p).lives,remaining:0,won:false,over:false,objects:[]};if(config(p).playerAnimation)s.hurtUntil=0;I.init(p,s);resetLevel(p,s,i);if(I.used(p)){const q=level(p,i);I.capture(p,s,q.sx,q.sy);}return s;}
 function restoreProgress(p,s,snap,keepLives=false){I.restoreFields(s,snap,keepLives);resetLevel(p,s,snap.level);I.restoreLocals(s,snap);if(Cut.used(p)&&snap.sceneTick)s.cutTime=-1;const l=p.levels[s.level],q=level(p,s.level);s.grounded=collider(p,s)(l,s.x,s.y+1);O.refresh(q,s,camera(p,s),W,H);return s;}
 function loadProgress(p,s,bytes){return restoreProgress(p,s,I.decode(p,bytes));}
 function overlap(x,y,a,b){return x<a+PW&&x+PW>a&&y<b+PH&&y+PH>b;}
@@ -53,8 +54,8 @@ function step(p,s,input={}){
  if(N.step(p,s,input,e,I))return e;
  const emit=(flag,sound)=>{e.flags|=flag;if(sound>=0)e.sound=sound;};
  function hurt(amount=1,force=false){
-  if(G.used(p)){if(!force&&(!amount||s.invulnerability))return false;const damage=force?s.hp:Math.min(s.hp,amount);s.hp-=damage;e.damageTaken+=damage;{emit(EVENTS.hurt,c.hurtSound);Q.run(p,q,s,e,"hurt");}if(s.hp){s.invulnerability=G.config(p).player.invulnerability;return true;}}
-  else {emit(EVENTS.hurt,c.hurtSound);Q.run(p,q,s,e,"hurt");}
+  if(G.used(p)){if(!force&&(!amount||s.invulnerability))return false;const damage=force?s.hp:Math.min(s.hp,amount);s.hp-=damage;e.damageTaken+=damage;{emit(EVENTS.hurt,c.hurtSound);if(c.playerAnimation)s.hurtUntil=s.tick+c.playerAnimation.hurtTicks;Q.run(p,q,s,e,"hurt");}if(s.hp){s.invulnerability=G.config(p).player.invulnerability;return true;}}
+  else {emit(EVENTS.hurt,c.hurtSound);if(c.playerAnimation)s.hurtUntil=s.tick+c.playerAnimation.hurtTicks;Q.run(p,q,s,e,"hurt");}
   s.lives--;if(!s.lives){s.over=true;emit(EVENTS.over,-1);}else if(I.used(p))restoreProgress(p,s,s.saved,true);else{s.score=s.checkpoint;resetLevel(p,s,s.level);}return true;
  }
  s.tick++;if(s.invulnerability)s.invulnerability--;
@@ -97,6 +98,20 @@ function step(p,s,input={}){
  return e;
 }
 function camera(p,s){const l=p.levels[s.level];return {x:clamp(s.x+PW/2-W/2,0,Math.max(0,l.w*16-W)),y:clamp(s.y+PH/2-H/2,0,Math.max(0,l.h*16-H))};}
+// Приоритет: урон, воздух, затем движение по земле.
+function playerPose(p,s){
+ const c=config(p);
+ if(!c.playerAnimation)return s.moving?'walk':'idle';
+ if(s.tick<(s.hurtUntil||0))return 'hurt';
+ if(!s.grounded)return s.vy<0?'jump':'fall';
+ return s.moving?'walk':'idle';
+}
+function playerFrame(p,s){
+ const c=config(p);
+ if(!c.playerAnimation)return frame(c.sprite,c.frames,s.tick,c.animTicks,s.moving);
+ const pose=c.playerAnimation[playerPose(p,s)];
+ return frame(pose.sprite,pose.frames,s.tick,c.animTicks);
+}
 function frame(base,count,tick,period,animate=true){return base+(animate?Math.floor(tick/period)%count:0);}
 function demo(){
  const p=S.project();p.name='Original Skyline Relay';
@@ -141,5 +156,5 @@ function objectDemo(){
  const e=p.platformer.levels[1].objects[1];e.behavior=b(e,'chase',{activation:'camera',margin:32});
  return data;
 }
-return {gui:Gui,cutscenes:Cut,npc:N,world:World,inventory:I,loadProgress,restoreProgress,eventSystem:Q,tileAt,objectDemo,objectEngine:O,actionEngine:J,entitySystem:G,visualDemo,W,H,TILE,PW,PH,MAX_OBJECTS,TYPES,EVENTS,solid,freeCell,config,level,diagnose,start,step,camera,frame,demo};
+return {gui:Gui,cutscenes:Cut,npc:N,world:World,inventory:I,loadProgress,restoreProgress,eventSystem:Q,tileAt,objectDemo,objectEngine:O,actionEngine:J,entitySystem:G,visualDemo,W,H,TILE,PW,PH,MAX_OBJECTS,TYPES,EVENTS,solid,freeCell,config,level,diagnose,start,step,camera,frame,playerPose,playerFrame,demo};
 });

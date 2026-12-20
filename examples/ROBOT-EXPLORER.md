@@ -18,3 +18,7 @@
 ## E07 / E14: комната коллизий
 
 [Учебная комната](robot-collision-room.nesvga.json) — независимый редактируемый проект с оригинальными ресурсами, ступенькой, платформой, кристаллом и выходом. [Лаборатория книги](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-collision-lab) показывает покадровую физику; [Paint-пакет](https://github.com/PavelSunStar/VGA-Paint-Stidio/blob/main/examples/robot-collision-room.vgalink.json) позволяет редактировать графику. Для сборки: `node tools/export-robot.cjs room-build --collision-room`. Два основных мира остаются неизменными.
+
+## E06/E12/E14: анимация состояний
+
+[Анимированный проект](robot-explorer-animation.nesvga.json) — два исходных мира, десять спрайтов, пять состояний героя. В Game Engine Pro кнопка «Робот · анимация», затем «Анимация состояний игрока»: назначаем первый кадр и число последовательных кадров, длительность кадра задаётся обычным параметром. Приоритет урона не меняет физику, жизни или неуязвимость. [Лаборатория](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-animation-lab), [Paint VGA Link](https://github.com/PavelSunStar/VGA-Paint-Stidio/blob/main/examples/robot-explorer-animation.vgalink.json). Сборка `node tools/export-robot.cjs animation-build --animation`. Стандартный C++ шаблон обязателен для опциональной анимации; старые проекты без поля playerAnimation сохраняют прежнее поведение.
