@@ -33,7 +33,15 @@ const server=http.createServer((req,res)=>{
   const send=async(from,to)=>{const p=pages[from];await open(p);await button(p,'Подготовить текущий проект').click();await expectText(p,/Пакет текущего проекта подготовлен/);await dialog(p).locator('select').nth(1).selectOption(to);await button(p,'Передать текущий проект').click();await expectText(p,/Пакет передан локально/);const b=await mailbox(p,to);assert.equal(b.source,from);assert.equal(b.native.romBase64,null);await button(p,'Закрыть').click();return b;};
   const receive=async(id,merge=false)=>{const p=pages[id];await open(p);await button(p,'Получить входящий').click();await expectText(p,/Входящий пакет готов/);if(merge)await dialog(p).getByRole('checkbox').check();await button(p,merge?'Обновить ресурсы без логики':'Импортировать совместимую версию').click();await dialog(p).waitFor({state:'hidden'});};
   const compareGraphics=(a,b)=>{for(const k of ['sprites','tiles','levels'])assert.deepEqual(a[k],b[k],k);};
-  const original=await send('game','paint');await receive('paint');
+  // Load the actual new original tutorial game and independent graphics package.
+  const game=pages.game,paint=pages.paint;
+  await game.locator('[data-tab="engine"]').click();await game.locator('#robotDemo').click();
+  await game.waitForFunction(()=>document.querySelector('#engineHud').textContent.includes('title'));
+  const robot=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-explorer.nesvga.json'),'utf8'));
+  const graphicsFile=path.join(parent,repos.paint,'examples/robot-explorer-graphics.vgalink.json');
+  await open(paint);await dialog(paint).locator('input[type=file]').setInputFiles(graphicsFile);await button(paint,'Прочитать файл').click();await expectText(paint,/Файл прочитан/);await button(paint,'Импортировать совместимую версию').click();await dialog(paint).waitFor({state:'hidden'});
+  const graphics=await send('paint','game');compareGraphics(robot,graphics.native);await receive('game',true);
+  const original=await send('game','paint');compareGraphics(robot,original.native);assert.deepEqual(original.native.platformer,robot.platformer);assert.deepEqual(original.native.tracks,robot.tracks);assert.deepEqual(original.native.gui,robot.gui);await receive('paint');
   const fromPaint=await send('paint','game');compareGraphics(original.native,fromPaint.native);assert.deepEqual(fromPaint.documents.game,original.documents.game);assert(fromPaint.documents.paint.sources.length>0);
   await receive('game',true);
   const merged=await send('game','nes');compareGraphics(original.native,merged.native);assert.deepEqual(merged.native.platformer,original.native.platformer);assert.deepEqual(merged.native.tracks,original.native.tracks);assert(merged.documents.paint);

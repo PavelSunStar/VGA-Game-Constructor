@@ -208,6 +208,7 @@ function engineRender(){
  $('engineCode').value=c.code||X.CPP;engineTiles=p.tiles.map(im=>nativeTileCanvas(im));engineSprites=p.sprites.map(im=>nativeTileCanvas(im,true));engineDrawMap();engineDraw();renderInspector();
 }
 function engineChange(){engineStop(true);engineRender();}
+click('robotDemo',async()=>{if(!confirm('Открыть учебную игру Робот-исследователь? Несохранённые изменения будут потеряны.'))return;const button=$('robotDemo');button.disabled=true;try{const response=await fetch('examples/robot-explorer.nesvga.json');if(!response.ok)throw Error('Не удалось открыть демо: '+response.status);const data=S.load(await response.text());if(!E.diagnose(data.p).ok)throw Error('Демо не прошло диагностику');reset(data);show('engine');}finally{button.disabled=false;}});
 click('engineDemo',()=>{if(confirm('Открыть оригинальную платформенную игру? Несохранённые изменения будут потеряны.')){reset(E.demo());show('engine');}});
 click('engineBehaviors',()=>show('objects'));
 click('engineEditMap',()=>{lev=engineLevel;show('levels');});

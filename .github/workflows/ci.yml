@@ -31,6 +31,7 @@ jobs:
       - run: node tests/object-engine-ui.test.mjs
       - run: node tests/object-engine.test.cjs
       - run: node tests/platformer.test.cjs
+      - run: node tests/robot-explorer.test.cjs
       - run: node tests/runtime-loader-ui.test.mjs
       - run: node tests/runtime-loader.test.cjs
       - run: node tests/visual-rules.test.cjs
