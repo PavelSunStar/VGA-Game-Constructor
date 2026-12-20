@@ -118,6 +118,15 @@ const server=http.createServer((req,res)=>{
   assert.match(await book.locator('#eventInfo').textContent(),/Ремкомплект: 1 · HP: 3 · Жизни: 2 · CP: активна/);
   await book.locator('[data-robot-event="exit"]').click();
   assert.match(await book.locator('#eventInfo').textContent(),/Победа/);
+  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-platform-lab');
+  await book.locator('#robotPlatformStep').click();
+  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 1 · X 2.*робот едет/);
+  await book.locator('#robotPlatformAxis').selectOption('y');
+  await book.locator('#robotPlatformEnable').uncheck();
+  await book.locator('#robotPlatformStep').click();
+  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 2 · Высота 2/);
+  await book.locator('#robotPlatformReset').click();
+  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 0/);
   await book.close();
   console.log('PASS three code editors, programmatic updates, real Paint C++ preview and book examples');
 
@@ -226,15 +235,6 @@ const server=http.createServer((req,res)=>{
   const updatedEvents=await send('game','nes');
   for(const field of ['inventory','eventSystem','entitySystem','platformer','tracks'])assert.deepEqual(updatedEvents.native[field],eventProject[field]);
   await receive('nes');
-  await book.goto('http://127.0.0.1:'+server.address().port+'/'+repos.nes+'/book.html#robot-platform-lab');
-  await book.locator('#robotPlatformStep').click();
-  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 1 · X 2.*робот едет/);
-  await book.locator('#robotPlatformAxis').selectOption('y');
-  await book.locator('#robotPlatformEnable').uncheck();
-  await book.locator('#robotPlatformStep').click();
-  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 2 · Высота 2/);
-  await book.locator('#robotPlatformReset').click();
-  assert.match(await book.locator('#robotPlatformStatus').textContent(),/Тик 0/);
   const platformProject=JSON.parse(fs.readFileSync(path.join(parent,repos.game,'examples/robot-platform-room.nesvga.json'),'utf8'));
   await game.locator('[data-tab="engine"]').click();await game.locator('#robotPlatformsDemo').click();
   await game.waitForFunction(()=>document.querySelector('#enginePlatformSelect').options.length===3);
