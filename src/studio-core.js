@@ -22,6 +22,11 @@ function validate(p){
     check(array(p[k],1,256),'Invalid '+k+' count');
     for(const im of p[k])check(im&&int(im.w,1,64)&&int(im.h,1,64)&&(k!=='tiles'||im.w===16&&im.h===16)&&validPixels(im.p,im.w*im.h,255),'Invalid '+k+' image');
   }
+  if(p.spriteClips!==undefined){
+    const link=typeof module==='object'&&module.exports?require('../vga-link.js'):globalThis.VGALink;
+    check(link&&typeof link.validateSpriteClips==='function','VGA Link animation contract unavailable');
+    link.validateSpriteClips(p);
+  }
   check(array(p.levels,1,64),'Invalid levels');
   for(const l of p.levels)check(l&&validName(l.name)&&int(l.w,1,128)&&int(l.h,1,128)&&validPixels(l.map,l.w*l.h,p.tiles.length-1)&&validPixels(l.col,l.w*l.h,1),'Invalid level data');
   check(array(p.tracks,1,64),'Invalid tracks');
@@ -43,6 +48,9 @@ function validate(p){
     if(c.playerAnimation!==undefined){
       const a=c.playerAnimation;
       check(a&&int(a.hurtTicks,1,60)&&['idle','walk','jump','fall','hurt'].every(k=>a[k]&&frames(a[k].sprite,a[k].frames)),'Invalid player animation');
+      for(const key of ['idle','walk','jump','fall','hurt']){
+        if(a[key].clip!==undefined)check(typeof a[key].clip==='string'&&p.spriteClips?.some(clip=>clip.name===a[key].clip&&clip.mode==='loop'),'Invalid player clip reference');
+      }
     }
     for(const [k,q] of Object.entries(c.levels)){
       check(/^(0|[1-9][0-9]?)$/.test(k)&&int(Number(k),0,p.levels.length-1)&&q&&['sx','sy','gx','gy'].every(v=>int(q[v],0,127))&&array(q.objects,0,64),'Invalid platformer level');

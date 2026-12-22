@@ -59,7 +59,17 @@ function diagnose(p){
   issues.push('Движущиеся платформы пока требуют стандартную физику без Runtime Loader, World, NPC и Cutscene');
  const sprite=(i,n,label)=>{if(i+n>p.sprites.length){issues.push(label+': кадры вне коллекции');return;}for(let j=i;j<i+n;j++)if(p.sprites[j].w>16||p.sprites[j].h>16)issues.push(label+': кадр #'+j+' больше 16×16');};
  sprite(c.sprite,c.frames,'Игрок');
- if(c.playerAnimation){for(const pose of ['idle','walk','jump','fall','hurt'])sprite(c.playerAnimation[pose].sprite,c.playerAnimation[pose].frames,'Игрок: '+pose);if(c.code)issues.push('Анимация состояний требует стандартный C++ шаблон');}
+ if(c.playerAnimation){
+  for(const key of ['idle','walk','jump','fall','hurt']){
+   const pose=c.playerAnimation[key];
+   sprite(pose.sprite,pose.frames,'Игрок: '+key);
+   if(pose.clip!==undefined){
+    const clip=p.spriteClips.find(a=>a.name===pose.clip);
+    for(const f of clip.frames)sprite(f.sprite,1,'Клип '+clip.name);
+   }
+  }
+  if(c.code)issues.push('Анимация состояний требует стандартный C++ шаблон');
+ }
  if((O.used(p)||J.used(p)||G.used(p)||Q.used(p))&&c.code)issues.push('Native Object Engine требует стандартный C++ шаблон');
  if(V.rules(p).length&&c.code)warnings.push('Изменённый C++: экспорт визуальных правил требует стандартный шаблон');
  if(!p.sprites[c.sprite].p.some(Boolean))warnings.push('Первый кадр игрока полностью прозрачный');
@@ -157,6 +167,11 @@ function playerFrame(p,s){
  const c=config(p);
  if(!c.playerAnimation)return frame(c.sprite,c.frames,s.tick,c.animTicks,s.moving);
  const pose=c.playerAnimation[playerPose(p,s)];
+ if(pose.clip!==undefined){
+  const link=typeof module==='object'&&module.exports?require('../vga-link.js'):globalThis.VGALink;
+  const clip=p.spriteClips.find(a=>a.name===pose.clip);
+  return link.clipFrameAt(clip,Math.floor(s.tick*1000/60)>>>0);
+ }
  return frame(pose.sprite,pose.frames,s.tick,c.animTicks);
 }
 function frame(base,count,tick,period,animate=true){return base+(animate?Math.floor(tick/period)%count:0);}

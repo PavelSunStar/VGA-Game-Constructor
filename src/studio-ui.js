@@ -25,7 +25,7 @@ function show(tab){if(tab!=='cutscenes')cutsceneUI?.hide();if(tab!=='engine')eng
 document.querySelectorAll('[data-tab]').forEach(e=>e.onclick=guard(()=>show(e.dataset.tab)));
 
 function counts(){const list=[['Проект',p.name],['Уровни',p.levels.length],['Спрайты',p.sprites.length],['Тайлы',p.tiles.length],['Звуки',p.tracks.length]];$('metrics').replaceChildren(...list.map(([k,v])=>{const d=el('div',undefined,'metric');d.append(el('small',k),el('strong',v));return d;}));}
-function reset(data){engineStop(true);engineLevel=engineObject=visualIndex=0;nativeLevel=0;nativeState=null;nativeTiles=nativePlayer=null;stopAudio();p=data.p;asset=lev=track=0;kind='sprites';$('assetKind').value=kind;$('projectName').value=p.name;counts();status('Проект: '+p.name);renderActive();renderShell();}
+function reset(data){engineStop(true);engineLevel=engineObject=visualIndex=0;nativeLevel=0;nativeState=null;nativeTiles=nativePlayer=null;stopAudio();p=data.p;clipIndex=0;asset=lev=track=0;kind='sprites';$('assetKind').value=kind;$('projectName').value=p.name;counts();status('Проект: '+p.name);renderActive();renderShell();}
 click('demo',()=>{if(confirm('Открыть оригинальное демо? Несохранённые изменения будут потеряны.'))reset(E.demo());});click('newProject',()=>{if(confirm('Создать новый проект? Несохранённые изменения будут потеряны.'))reset({p:S.project(),bytes:null});});
 click('openProject',()=>$('projectFile').click());change('projectFile',async()=>{const f=$('projectFile').files[0];if(!f)return;try{if(f.size>S.MAX_PROJECT)throw Error('Проект слишком большой');reset(S.load(await f.text()));}finally{$('projectFile').value='';}});
 function paint(canvas,im,pal,grid=true){const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,sx=w/im.w,sy=h/im.h;ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,w,h);for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){ctx.fillStyle=pal[im.p[y*im.w+x]]||'#000000';ctx.fillRect(Math.floor(x*sx),Math.floor(y*sy),Math.ceil(sx),Math.ceil(sy));}
@@ -252,6 +252,7 @@ function engineRender(){
   for(const key of ['idle','walk','jump','fall','hurt']){
    const a=c.playerAnimation?.[key]||{sprite:c.sprite,frames:key==='walk'?c.frames:1};
    options('enginePose_'+key,sprites,a.sprite);$('enginePoseCount_'+key).value=String(a.frames);
+   options('enginePoseClip_'+key,[['','Обычные кадры'],...(p.spriteClips||[]).filter(clip=>clip.mode==='loop').map(clip=>[clip.name,clip.name])],a.clip||'');
   }
   $('enginePoseHurtTicks').value=String(c.playerAnimation?.hurtTicks||12);
  }
@@ -418,6 +419,7 @@ if($('enginePoseApply'))click('enginePoseApply',()=>{
  for(const key of ['idle','walk','jump','fall','hurt']){
   const sprite=Number($('enginePose_'+key).value);
   a[key]={sprite,frames:engineFrameRange('enginePoseCount_'+key,sprite)};
+  const clip=$('enginePoseClip_'+key).value;if(clip)a[key].clip=clip;
  }
  c.playerAnimation=a;
  try{const d=E.diagnose(p);if(!d.ok)throw Error(d.issues.join('; '));}catch(e){if(old)c.playerAnimation=old;else delete c.playerAnimation;throw e;}
@@ -526,7 +528,65 @@ click('fsmNativeApply',()=>{const F=window.NESFSM,m=JSON.parse($('fsmNativeJSON'
 click('fsmNativeHeader',()=>{if(!p.stateMachine?.machine)throw Error('Сначала примените автомат');download('state_machine.h',window.NESFSM.header(p.stateMachine.machine));});
 click('fsmNativeReset',()=>{if(p.stateMachine?.machine)nativeFSMState=window.NESFSM.start(p.stateMachine.machine);txt('fsmNativePreview',nativeFSMState?JSON.stringify(nativeFSMState):'');});
 click('fsmNativeStep',()=>{if(!nativeFSMState)throw Error('Сначала создайте автомат');window.NESFSM.step(p.stateMachine.machine,nativeFSMState,number('fsmNativeInput',0,15));txt('fsmNativePreview',JSON.stringify(nativeFSMState));});
-function renderActive(){if(active==='gui')renderGUI();else if(active==='cutscenes')renderCutscenes();else if(active==='npc')renderNPC();else if(active==='world')renderWorld();else if(active==='inventory')renderInventory();else if(active==='events')renderEvents();else if(active==='entities')renderEntities();else if(active==='actions')renderActions();else if(active==='fsm')renderNativeFSM();else if(active==='objects')renderObjects();else if(active==='runtime')renderRuntime();else if(active==='assets')assetRender();else if(active==='levels')mapRender();else if(active==='audio')audioRender();else if(active==='native')nativeRender();else if(active==='engine')engineRender();else if(active==='visual')visualRender();else if(active==='project')$('projectName').value=p.name;}
+// Portable animation editor: the project remains the source of truth.
+let clipIndex=0;
+function clipRender(){
+ const clips=p.spriteClips||[];
+ clipIndex=Math.max(0,Math.min(clipIndex,clips.length-1));
+ options('clipSelect',clips.length?clips.map((c,i)=>[i,c.name]):[[-1,'Нет клипов']],clips.length?clipIndex:-1);
+ const clip=clips[clipIndex];
+ $('clipName').value=clip?.name||'Animation';
+ $('clipMode').value=clip?.mode||'loop';
+ $('clipFrames').value=clip?clip.frames.map(f=>f.sprite+': '+f.durationMs).join('\n'):'0: 100';
+ $('clipTime').value='0';
+ $('clipHeader').disabled=!clips.length;
+ clipPreview();
+}
+function clipPreview(){
+ const clip=p.spriteClips?.[clipIndex],canvas=$('clipPreview');
+ if(!clip){canvas.width=canvas.height=8;return;}
+ const time=Number($('clipTime').value),id=window.VGALink.clipFrameAt(clip,time);
+ const image=p.sprites[id];canvas.width=image.w;canvas.height=image.h;
+ paint(canvas,image,p.palette);
+ txt('clipInfo','Время '+time+' мс · спрайт #'+id);
+}
+function clipSave(create=false){
+ const name=$('clipName').value.trim(),mode=$('clipMode').value;
+ const lines=$('clipFrames').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const frames=lines.map(line=>{
+  const match=/^(\d+)\s*:\s*(\d+)$/.exec(line);
+  if(!match)throw Error('Строка клипа: ID спрайта : миллисекунды');
+  return {sprite:Number(match[1]),durationMs:Number(match[2])};
+ });
+ const old=p.spriteClips||[],clips=old.slice(),prior=clips[clipIndex];
+ const clip={name,mode,frames};
+ if(create||!prior){clips.push(clip);clipIndex=clips.length-1;}else clips[clipIndex]=clip;
+ const q={...p,spriteClips:clips};
+ if(!create&&prior&&p.platformer?.playerAnimation){
+  const playerAnimation={...p.platformer.playerAnimation};
+  for(const key of ['idle','walk','jump','fall','hurt']){
+   if(playerAnimation[key].clip===prior.name)playerAnimation[key]={...playerAnimation[key],clip:name};
+  }
+  q.platformer={...p.platformer,playerAnimation};
+ }
+ S.validate(q);
+ if(q.platformer?.playerAnimation){
+  for(const pose of ['idle','walk','jump','fall','hurt']){
+   const ref=q.platformer.playerAnimation[pose].clip;
+   if(ref&&q.spriteClips.find(c=>c.name===ref).frames.some(f=>q.sprites[f.sprite].w>16||q.sprites[f.sprite].h>16))
+    throw Error('Клип игрока не может содержать кадры больше 16×16');
+  }
+ }
+ p.spriteClips=q.spriteClips;if(q.platformer)p.platformer=q.platformer;
+ clipRender();status('Клип сохранён: '+name);
+}
+change('clipSelect',()=>{clipIndex=Number($('clipSelect').value);clipRender();});
+$('clipTime').oninput=clipPreview;
+click('clipSave',()=>clipSave());
+click('clipNew',()=>clipSave(true));
+click('clipHeader',()=>download('animation_clips.h',window.VGALink.clipHeader(p),'text/plain'));
+
+function renderActive(){if(active==='gui')renderGUI();else if(active==='cutscenes')renderCutscenes();else if(active==='npc')renderNPC();else if(active==='world')renderWorld();else if(active==='inventory')renderInventory();else if(active==='events')renderEvents();else if(active==='entities')renderEntities();else if(active==='actions')renderActions();else if(active==='fsm')renderNativeFSM();else if(active==='objects')renderObjects();else if(active==='runtime')renderRuntime();else if(active==='assets'){assetRender();clipRender();}else if(active==='levels')mapRender();else if(active==='audio')audioRender();else if(active==='native')nativeRender();else if(active==='engine')engineRender();else if(active==='visual')visualRender();else if(active==='project')$('projectName').value=p.name;}
 function row(values,cls){const r=el('tr',undefined,cls);for(const v of values)r.append(el('td',String(v??'—')));return r;}
 function treeItem(parent,title,fn,sub=false,tab=''){const b=button(title,fn,'tree-item'+(sub?' sub':'')+(tab===active?' active':''));parent.append(b);}
 function renderTree(){

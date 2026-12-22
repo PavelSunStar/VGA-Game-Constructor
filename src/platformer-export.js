@@ -799,14 +799,22 @@ function files(p){
  }
  if(E.cutscenes.used(p))cutsceneExport(f,p);
  if(E.gui?.used(p))guiExport(f,p);
+ if(p.spriteClips?.length){
+  const link=typeof module==='object'&&module.exports?require('../vga-link.js'):globalThis.VGALink;
+  f['animation_clips.h']=link.clipHeader(p);
+ }
  if(c.playerAnimation){
   const a=c.playerAnimation,keys=['idle','walk','jump','fall','hurt'];
+  const clipIds=keys.map(k=>a[k].clip===undefined?-1:p.spriteClips.findIndex(clip=>clip.name===a[k].clip));
+  const bound=clipIds.some(id=>id>=0);
+  if(bound)f['game_engine.cpp']='#include "animation_clips.h"\n'+f['game_engine.cpp'];
   f['game_engine.h']=f['game_engine.h'].replace('uint32_t tick,score,checkpoint;','uint32_t tick,score,checkpoint,hurtUntil;').replace('Camera camera(const State& s);','Camera camera(const State& s);\nuint8_t playerFrame(const State& s);');
   f['game_engine.cpp']=f['game_engine.cpp'].replaceAll('emit(e,Hurt,HURT_SOUND);','emit(e,Hurt,HURT_SOUND);s.hurtUntil=s.tick+'+a.hurtTicks+';').replace('uint8_t frameAt(uint8_t base',`// Выбираем кадр по состоянию игрока. Физика не меняется.
 uint8_t playerFrame(const State& s){
     static constexpr uint8_t bases[]={${keys.map(k=>a[k].sprite).join(',')}};
     static constexpr uint8_t counts[]={${keys.map(k=>a[k].frames).join(',')}};
     const uint8_t pose=s.tick<s.hurtUntil?4:!s.grounded?(s.vy<0?2:3):s.moving?1:0;
+    ${bound?'static constexpr int16_t clipIds[]={'+clipIds.join(',')+'};\n    if(clipIds[pose]>=0)return VGAAnimation::frameAt(uint8_t(clipIds[pose]),uint32_t(uint64_t(s.tick)*1000/60));':''}
     return frameAt(bases[pose],counts[pose],s.tick);
 }
 uint8_t frameAt(uint8_t base`);

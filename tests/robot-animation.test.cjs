@@ -87,6 +87,33 @@ int main(){
 `);
  const exe=path.join(temp,'platformer-test');cp.execFileSync('g++',['-std=c++11','-Wall','-Wextra','-Werror','-I'+inc,'-I'+dir,'-x','c++',path.join(dir,'PlatformGame.ino'),path.join(dir,'game_engine.cpp'),test,'-o',exe],{stdio:'pipe'});
  assert.deepEqual(cp.execFileSync(exe,{encoding:'utf8'}).trim().split('\n'),states);
+ // A portable clip from NES/Paint binds by name, not a contiguous sprite range.
+ const timed=structuredClone(p);
+ timed.spriteClips=[{name:'Recovered walk',mode:'loop',frames:[
+  {sprite:5,durationMs:133},{sprite:6,durationMs:83},{sprite:5,durationMs:50}]}];
+ timed.platformer.playerAnimation.walk.clip='Recovered walk';
+ assert.ok(E.diagnose(timed).ok);
+ assert.deepEqual(S.load(S.serialize(timed)).p.spriteClips,timed.spriteClips);
+ const tf=X.files(timed);
+ assert.ok(tf['PlatformGame/animation_clips.h']);
+ for(const [name,content] of Object.entries(tf))fs.writeFileSync(path.join(temp,name),content);
+ fs.writeFileSync(test,`#include <Arduino.h>
+#include <iostream>
+#include "game_engine.h"
+SerialType Serial;
+int main(){
+ using namespace Relay;
+ State s; reset(s); s.grounded=true; s.moving=true;
+ for(uint32_t tick=0;tick<600;++tick){
+  s.tick=tick; std::cout<<int(playerFrame(s))<<'\\n';
+ }
+}`);
+ cp.execFileSync('g++',['-std=c++11','-Wall','-Wextra','-Werror','-I'+inc,'-I'+dir,
+  path.join(dir,'game_engine.cpp'),test,'-o',exe],{stdio:'pipe'});
+ const native=cp.execFileSync(exe,{encoding:'utf8'}).trim().split('\n').map(Number);
+ const expected=Array.from({length:600},(_,tick)=>E.playerFrame(timed,{grounded:true,moving:true,tick,hurtUntil:0}));
+ assert.deepEqual(native,expected);
+ console.log('PASS timed sprite clips: 600 native C++ / JS states; nonuniform 133/83/50 ms');
  fs.writeFileSync(path.join(temp,'PlatformGame.zip'),zip);
  cp.execFileSync('python',['-c','import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert len(z.namelist())==15',path.join(temp,'PlatformGame.zip')]);
  console.log('PASS: five player poses, two levels, '+states.length+' JS/C++ state comparisons, win/loss and jump/score events, VGA API shim, valid ZIP, no ROM');
